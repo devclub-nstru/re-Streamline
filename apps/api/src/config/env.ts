@@ -48,6 +48,15 @@ export interface AppConfig {
     disconnectGraceMs: number;
     syncIntervalMs: number;
   };
+  /** Private meeting rooms (ADR-0014): LiveKit SFU, separate from the broadcast pipeline. */
+  livekit: {
+    /** Server API base the API calls (http). */
+    apiUrl: string;
+    /** WebSocket URL browsers connect to (ws/wss). Empty = same origin as the web app. */
+    publicUrl: string;
+    apiKey: string;
+    apiSecret: string;
+  };
   cookie: {
     secure: boolean;
     sameSite: 'lax' | 'strict' | 'none';
@@ -96,6 +105,12 @@ if (process.env.NODE_ENV === 'production' && !process.env.HLS_SIGNING_SECRET) {
   throw new Error('FATAL: HLS_SIGNING_SECRET must be set in production');
 }
 
+const livekitSecret =
+  process.env.LIVEKIT_API_SECRET || 'streamline_dev_livekit_secret_change_me_0123456789';
+if (process.env.NODE_ENV === 'production' && !process.env.LIVEKIT_API_SECRET) {
+  throw new Error('FATAL: LIVEKIT_API_SECRET must be set in production');
+}
+
 export const config: AppConfig = {
   port: Number(process.env.API_PORT || process.env.PORT || 4000),
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
@@ -133,6 +148,12 @@ export const config: AppConfig = {
     authSecret: mediaAuthSecret,
     disconnectGraceMs: Number(process.env.STREAM_DISCONNECT_GRACE_MS || 15000),
     syncIntervalMs: Number(process.env.MEDIA_SYNC_INTERVAL_MS || 2000)
+  },
+  livekit: {
+    apiUrl: process.env.LIVEKIT_API_URL || 'http://localhost:7880',
+    publicUrl: process.env.LIVEKIT_PUBLIC_URL ?? 'ws://localhost:7880',
+    apiKey: process.env.LIVEKIT_API_KEY || 'streamline_dev',
+    apiSecret: livekitSecret
   },
   cookie: {
     secure: process.env.COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production',

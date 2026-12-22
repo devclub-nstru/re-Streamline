@@ -14,6 +14,100 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-22 — Meetings: private, invite-only video rooms (LiveKit)
+
+- **Type:** Feature / Architecture (new media service) / Infrastructure
+- **Status:**
+  - Implemented. Tested end to end in headless Chrome (two separate browsers, fake devices), plus a 20-person load test on the SFU.
+  - Branch `feat/studio-screen-share`, not committed.
+- **Decision:** [ADR-0014](../decisions/0014-private-meeting-rooms-livekit.md).
+  - A LiveKit SFU (`livekit/livekit-server:v1.14`) runs as its own service, separate from the broadcast pipeline (MediaMTX → transcoder → HLS), which is not touched.
+  - Reason: HLS gives about 6 s of delay and is one-way. Calls need under a second and many-to-many media.
+  - Alternatives in the ADR: MediaMTX WHEP only, mediasoup, a P2P mesh, hosted services.
+  - No Egress is deployed, so nothing is recorded. Chat uses LiveKit data messages and is not stored.
+- **Changes made in this task:**
+  - **Database:**
+    - `Meeting` and `MeetingParticipant` with their enums. Migration `20261222180000_meetings`.
+    - Participant rows are deleted when a meeting ends.
+  - **API** (`apps/api/src/modules/meetings/`), all routes require sign-in:
+    - `/meetings`: start and list.
+    - `/meetings/:code`: read; `PATCH` for waiting room, lock and guest screen sharing.
+    - `/meetings/:code/join`: ask to join, which returns a LiveKit token once admitted (polled while waiting); `DELETE` withdraws the request.
+    - `/requests`: list, admit, deny, admit all.
+    - `/participants/:id/mute` and `/participants/:id/remove`.
+    - `/end`.
+  - **Webhook** `/internal/meetings/livekit`, signed by LiveKit:
+    - `room_finished` ends the meeting.
+    - `participant_joined` disconnects anyone not admitted, such as a cached token after removal.
+  - **API rules:**
+    - Codes look like `abc-defg-hij` (about 47 bits).
+    - Up to 3 live meetings per host. 20 people per meeting; the host always gets in.
+    - Meetings end after 24 h.
+    - A waiting request drops off the host's list 20 s after its waiting screen stops asking.
+    - The LiveKit server API sits behind a `MeetingRtc` interface, so tests use a fake.
+  - **Config:** `LIVEKIT_API_URL`, `LIVEKIT_PUBLIC_URL` (empty means the same origin, through the edge `/rtc`), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (required in production).
+  - **OpenAPI:** documents the new routes, a `Meetings` tag, and the `Meeting` and `MeetingPerson` schemas.
+  - **Web:**
+    - Sidebar entry **Meetings**.
+    - `/meet`: start form (name, description, waiting room, guest screen sharing), join by link or code, your live meetings.
+    - `/meet/[code]`: full window. Lobby with camera preview, mic level meter, device pickers, and Join / Ask to join. Waiting screen.
+    - In the call:
+      - grid, or a spotlight while someone presents;
+      - pin, speaking outline, mic, camera and device menus;
+      - screen share with sound, reactions;
+      - People and Chat panels; ⌘/Ctrl+D and ⌘/Ctrl+E shortcuts.
+    - Host controls: admit or deny (toast or panel), mute, remove, lock, toggle the waiting room and guest screen sharing, end for everyone.
+    - Screens for removed, denied, locked, full, ended, left/rejoin and disconnected.
+    - In a call, toasts sit above the control bar.
+    - Login and signup honour `?next=` (same-site paths only), so invite links survive signing in.
+    - New files: `components/meet/{MeetingRoom,PreJoin,Call}.tsx`, `lib/meetings.ts`. Styles in `styles/app.css`. The room is always dark.
+    - Client settings: simulcast (180p/360p/720p), adaptive stream, dynacast, DTX/RED audio, 1080p15 screen share.
+  - **Infrastructure:**
+    - `docker-compose.yml`: `livekit` service (7880 signalling, 7881/tcp and 7882/udp media; webhook to the host API).
+    - `docker-compose.prod.yml`: `livekit` service and API env. Caddy `/rtc*` → `livekit:7880`.
+    - LAN mode: the overlay advertises `LAN_HOST`, `Caddyfile.lan` routes `/rtc*`, `lan.sh` sets `LIVEKIT_PUBLIC_URL=` and `down` restores LiveKit.
+    - `.env.example` and `.env.production.example` updated.
+  - **Dependencies:** `livekit-server-sdk` 2.21 (API); `livekit-client` 2.26 and `@livekit/components-react` 2.9 (web).
+  - **Docs:**
+    - ADR-0014.
+    - `docs/product/FEATURES.md` (section 16a, plus follow-ups under "Not built yet").
+    - `docs/deployment/DEPLOYMENT.md` (service and ports; table re-aligned by Prettier).
+    - `docs/development/LAN_MODE.md`.
+- **Validation:**
+  - `apps/api`:
+    - `pnpm test`: 200 passed, 0 failed, including the new `tests/meetings.test.ts` (20 tests: waiting room, deny, withdraw, stale requests, admit all, lock, no waiting room, screen-share permission pushed to connected guests, remove and rejoin refused, full, LiveKit down → 503, end, 24 h expiry, webhook signature, room_finished, unadmitted join kicked).
+    - `pnpm typecheck` and `pnpm lint` pass.
+  - `apps/web`:
+    - `pnpm test`: 21 passed (new `tests/meetings.test.ts`: code parsing, LiveKit URL, grid columns, `next=` safety).
+    - `pnpm typecheck`, `pnpm lint` and `pnpm build` pass. `/meet` is 153 kB and `/meet/[code]` 351 kB first load; LiveKit is loaded only on the room page.
+  - **End to end** (`pnpm dev` stack: API 4001, web 3001, LiveKit 1.14.1 in Docker; two separate headless Chrome instances with fake camera and mic):
+    - The host started a meeting from the form and joined.
+    - The guest opened the link and asked to join. The host got the "wants to join" toast and clicked Admit; the guest was in the call 0.65–0.79 s later.
+    - Both saw two playing tiles.
+    - WebRTC stats on localhost: RTT 1 ms; video jitter buffer 7–9 ms; audio jitter buffer 30–43 ms; simulcast layers q/h/f = 320×180 / 640×360 / 1280×720 sent; 640×360 received at 19–20 fps.
+    - Chat and a reaction reached the host.
+    - The guest's screen share showed as the host's spotlight.
+    - The host turned off guest screen sharing, and the guest's button became disabled.
+    - Muting set the guest's mic to off. Removing showed "You were removed".
+    - Ending for everyone showed "This meeting has ended" and closed the room.
+  - **First run found two UI bugs, now fixed:** the chat toast covered the People and Chat buttons, and with two people the tiles stuck to the top instead of being centred.
+  - **Load test** (`lk perf load-test`, LiveKit CLI 3.0.2, same machine, 40 s):
+    - 20 video publishers (simulcast) and 20 subscribers on a 5×5 layout.
+    - 400/400 tracks received, 0% packet loss, 4.2 Mbps average per subscriber (84 Mbps total).
+    - With the default "speaker" layout: 120/400 tracks (6 each, as designed), 0% loss.
+  - **Cleanup:** the test accounts (7) and the load-test room were removed from the dev database and LiveKit. `docker compose -f docker-compose.prod.yml config` reports only the missing required variables of the example file.
+- **Notes:**
+  - `prisma migrate dev` wanted to reset the dev database (drift unrelated to this change). The migration was generated with `prisma migrate diff` from the committed schema instead, then applied with `migrate deploy`. Nothing was reset.
+  - A second `next dev` (port 3005) shares `.next-dev` with the running dev server and served the other server's chunks. Tests were moved to the existing dev stack.
+- **Manual check by the creator (2026-12-23):** a real meeting with 5 people worked. The creator reported this; no browsers, networks or numbers were recorded.
+- **Known limitations / not tested:**
+  - Beyond the creator's 5-person check: Safari, Firefox, mobile and a production deploy not confirmed. Calls with more than 5 real people were not tested.
+  - The latency figures are from localhost. Over the internet, expect about 100–300 ms depending on distance; this was not measured.
+  - No TURN server: a participant whose network blocks UDP 7882 and TCP 7881 cannot connect. Media is decrypted at the SFU (no end-to-end encryption). Both are follow-ups in the ADR.
+  - The load test used synthetic clients, not 20 browsers. Client CPU with 20 decoded videos was not measured.
+  - Host transfer, raise hand and scheduled meetings are not built. If the host leaves, the meeting continues and the host can rejoin.
+  - Reactions and chat are only seen by people connected at that moment (by design: nothing is stored).
+
 ### 2026-12-22 — Studio: camera stays on screen for viewers while sharing, also with the tab in the background
 
 - **Type:** Bug fix / Feature (web)

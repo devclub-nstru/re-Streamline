@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
+import { safeNext } from '@/lib/meetings';
 import { Logo } from '@/components/Logo';
 import { AuthBrandingPanel } from '@/components/AuthBrandingPanel';
 import '@/styles/auth.css';
@@ -39,6 +40,12 @@ function deriveUsername(name: string, email: string): string {
 
 export default function SignupPage() {
   const router = useRouter();
+  // Where to go after signing in (e.g. a meeting invite link), kept when switching pages.
+  const [nextQuery, setNextQuery] = useState('');
+  useEffect(() => {
+    const next = nextTarget();
+    if (next) setNextQuery(`?next=${encodeURIComponent(next)}`);
+  }, []);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -151,7 +158,7 @@ export default function SignupPage() {
         console.debug('[Signup] Registration succeeded. Redirecting to /dashboard...');
       }
 
-      router.push('/');
+      router.push(nextTarget() ?? '/');
     } catch (err: unknown) {
       if (process.env.NODE_ENV !== 'production') {
         console.error(
@@ -191,7 +198,7 @@ export default function SignupPage() {
           </div>
           <div className="auth-switch-prompt">
             Already have an account?{' '}
-            <Link href="/login" className="auth-switch-link">
+            <Link href={`/login${nextQuery}`} className="auth-switch-link">
               Log in
             </Link>
           </div>
@@ -461,4 +468,9 @@ export default function SignupPage() {
       </section>
     </main>
   );
+}
+
+function nextTarget(): string | null {
+  if (typeof window === 'undefined') return null;
+  return safeNext(new URLSearchParams(window.location.search).get('next'));
 }

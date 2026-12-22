@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
+import { safeNext } from '@/lib/meetings';
 import { Logo } from '@/components/Logo';
 import { AuthBrandingPanel } from '@/components/AuthBrandingPanel';
 import type { SuspensionInfo } from '@streamline/types';
@@ -12,6 +13,12 @@ import '@/styles/auth.css';
 
 export default function LoginPage() {
   const router = useRouter();
+  // Where to go after signing in (e.g. a meeting invite link), kept when switching pages.
+  const [nextQuery, setNextQuery] = useState('');
+  useEffect(() => {
+    const next = nextTarget();
+    if (next) setNextQuery(`?next=${encodeURIComponent(next)}`);
+  }, []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -81,7 +88,7 @@ export default function LoginPage() {
         console.debug('[Login] Login successful. Redirecting to /dashboard...');
       }
 
-      router.push('/');
+      router.push(nextTarget() ?? '/');
     } catch (err: unknown) {
       if (process.env.NODE_ENV !== 'production') {
         console.error('[Login] Authentication failure:', err instanceof Error ? err.message : err);
@@ -114,7 +121,7 @@ export default function LoginPage() {
           </div>
           <div className="auth-switch-prompt">
             Don&apos;t have an account?{' '}
-            <Link href="/signup" className="auth-switch-link">
+            <Link href={`/signup${nextQuery}`} className="auth-switch-link">
               Sign up
             </Link>
           </div>
@@ -319,4 +326,9 @@ export default function LoginPage() {
       </section>
     </main>
   );
+}
+
+function nextTarget(): string | null {
+  if (typeof window === 'undefined') return null;
+  return safeNext(new URLSearchParams(window.location.search).get('next'));
 }

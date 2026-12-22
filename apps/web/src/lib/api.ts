@@ -48,13 +48,18 @@ import type {
   AdminCategoryDTO,
   StaffListResponse,
   StaffRole,
-  UserRole
+  UserRole,
+  MeetingDTO,
+  MeetingJoinResult,
+  MeetingJoinRequestDTO
 } from '@streamline/types';
 import type {
   SignupInput,
   LoginInput,
   CreateStreamInput,
-  UpdateStreamInput
+  UpdateStreamInput,
+  CreateMeetingInput,
+  UpdateMeetingInput
 } from '@streamline/validation';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -669,6 +674,58 @@ export const api = {
     },
     read: async (id: string): Promise<void> => {
       await api.post(`/notifications/${id}/read`);
+    }
+  },
+
+  /** Private meeting rooms (ADR-0014). */
+  meetings: {
+    listHosted: async (): Promise<MeetingDTO[]> =>
+      (await api.get<{ success: true; data: { meetings: MeetingDTO[] } }>('/meetings')).data
+        .meetings,
+    create: async (input: CreateMeetingInput): Promise<MeetingDTO> =>
+      (await api.post<{ success: true; data: { meeting: MeetingDTO } }>('/meetings', input)).data
+        .meeting,
+    get: async (code: string): Promise<MeetingDTO> =>
+      (await api.get<{ success: true; data: { meeting: MeetingDTO } }>(`/meetings/${code}`)).data
+        .meeting,
+    update: async (code: string, patch: UpdateMeetingInput): Promise<MeetingDTO> =>
+      (
+        await api.patch<{ success: true; data: { meeting: MeetingDTO } }>(
+          `/meetings/${code}`,
+          patch
+        )
+      ).data.meeting,
+    join: async (code: string): Promise<MeetingJoinResult> =>
+      (await api.post<{ success: true; data: MeetingJoinResult }>(`/meetings/${code}/join`)).data,
+    cancelRequest: async (code: string): Promise<void> => {
+      await api.delete(`/meetings/${code}/join`);
+    },
+    requests: async (code: string): Promise<MeetingJoinRequestDTO[]> =>
+      (
+        await api.get<{ success: true; data: { requests: MeetingJoinRequestDTO[] } }>(
+          `/meetings/${code}/requests`
+        )
+      ).data.requests,
+    answer: async (code: string, userId: string, admit: boolean): Promise<void> => {
+      await api.post(`/meetings/${code}/requests/${userId}`, { admit });
+    },
+    admitAll: async (code: string): Promise<number> =>
+      (
+        await api.post<{ success: true; data: { admitted: number } }>(
+          `/meetings/${code}/requests/admit-all`
+        )
+      ).data.admitted,
+    remove: async (code: string, userId: string): Promise<void> => {
+      await api.post(`/meetings/${code}/participants/${userId}/remove`);
+    },
+    mute: async (code: string, userId: string): Promise<boolean> =>
+      (
+        await api.post<{ success: true; data: { muted: boolean } }>(
+          `/meetings/${code}/participants/${userId}/mute`
+        )
+      ).data.muted,
+    end: async (code: string): Promise<void> => {
+      await api.post(`/meetings/${code}/end`);
     }
   },
 

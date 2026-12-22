@@ -236,6 +236,42 @@ A left section nav (horizontal tabs on mobile) with six sections:
 
 The account preferences sync across devices. The channel page shows the display name, bio and links.
 
+### 16a. Meetings (`/meet`, `/meet/[code]`), private video calls
+
+Invite-only video rooms for hanging out with friends, separate from broadcasting
+([ADR-0014](../decisions/0014-private-meeting-rooms-livekit.md)). Real time (WebRTC through a
+LiveKit server), up to 20 people. **Nothing is recorded, transcribed or listed**, and chat is
+not saved.
+
+- **Sidebar → Meetings (`/meet`):**
+  - **Start a meeting:** name (required), what it is about (optional), **Waiting room** (on by
+    default) and **Everyone can share their screen**. Starting opens the meeting.
+  - **Join a meeting:** paste an invite link or a code (`abc-defg-hij`, dashes optional).
+  - **Your live meetings:** copy link, open, end. Up to 3 at once.
+- **Invite link (`/meet/<code>`):** signed-out visitors sign in or sign up first and come back
+  to the link (`?next=`).
+- **Before joining:** camera preview (mirrored), microphone level meter, microphone/camera
+  on/off, device pickers, who hosts it and how many people are in the call. **Join now** for the
+  host and admitted people; **Ask to join** with a waiting room; the waiting screen can be
+  cancelled.
+- **In the call:**
+  - Grid that resizes with the number of people; a **spotlight** when someone presents (screen
+    large, cameras in a side strip); pin any tile; speaking outline; muted-microphone and host
+    markers.
+  - Microphone, camera (with device menus), screen share (with tab/system sound), reactions
+    (👍 👏 😂 ❤️ 🎉 😮, floating over the call), leave. Shortcuts: ⌘/Ctrl+D microphone, ⌘/Ctrl+E
+    camera.
+  - **People** panel: who is in the call, with camera/mic state; **Chat** panel with an unread
+    badge and a toast for new messages.
+  - Copy-invite button, elapsed time, a "you are the only one here" hint and a reconnecting
+    banner.
+- **Host controls:** admit or deny (toast with **Admit**, or the People panel; **Admit all**),
+  mute someone's microphone, remove someone (they cannot rejoin), **lock** the meeting, turn the
+  waiting room and guest screen sharing on or off during the call, **end the meeting for
+  everyone**.
+- **Afterwards:** "You left" (with **Rejoin**), "You were removed", "This meeting has ended". A
+  meeting ends when the host ends it, when everyone has left for 2 minutes, or after 24 hours.
+
 ### 17. Creator Studio dashboard (`/studio`)
 
 - **Broadcast status:** Offline, Starting or Live.
@@ -447,3 +483,4 @@ and read-only guest chat) has shipped and is described above. Still planned:
 - **Creator Studio:** camera and screen in one picture (overlay, layouts, scenes, "starting soon").
 - **Email:** optional product-news emails.
 - **Quality:** a full mobile, accessibility and QA pass.
+- **Meetings:** TURN relay for strict networks, optional end-to-end encryption, raise hand.

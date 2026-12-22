@@ -149,6 +149,43 @@ services:
     networks:
       - streamline-network
 
+  # Private meeting rooms (ADR-0014): a WebRTC SFU, separate from the broadcast pipeline.
+  # It only forwards live media between people in a call; nothing is recorded (no Egress).
+  livekit:
+    image: livekit/livekit-server:v1.14
+    container_name: streamline-livekit
+    restart: unless-stopped
+    environment:
+      LIVEKIT_KEYS: '${LIVEKIT_API_KEY:-streamline_dev}: ${LIVEKIT_API_SECRET:-streamline_dev_livekit_secret_change_me_0123456789}'
+      # Address advertised to browsers for media. 127.0.0.1 works for this machine only;
+      # scripts/lan.sh sets the LAN address so other devices can join.
+      NODE_IP: ${LIVEKIT_NODE_IP:-127.0.0.1}
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+        room:
+          auto_create: false
+          empty_timeout: 300
+          departure_timeout: 120
+          max_participants: 20
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:-streamline_dev}
+          urls:
+            - http://host.docker.internal:${API_PORT:-4000}/internal/meetings/livekit
+        logging:
+          level: info
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '${LIVEKIT_PORT:-7880}:7880'
+      - '${LIVEKIT_TCP_PORT:-7881}:7881/tcp'
+      - '${LIVEKIT_UDP_PORT:-7882}:7882/udp'
+    networks:
+      - streamline-network
+
   # Local email inbox for password reset / verification mails: http://localhost:8025
   mailpit:
     image: axllent/mailpit:latest
