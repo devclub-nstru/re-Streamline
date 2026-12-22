@@ -305,4 +305,95 @@ describe('recorder', () => {
     assert.equal(completes.at(-1)?.durationSeconds, 10);
     assert.equal(saved.has('rec-1'), false);
   });
+
+  describe('continued live folders (FFmpeg appends instead of restarting)', () => {
+    const setup = (startId = 'rec-9') => {
+      const puts = new Map<string, string>();
+      const saved = new Map<string, SavedRecording>();
+      let files: [string, number][] = [];
+      let clock = 0;
+      const completes: { durationSeconds: number }[] = [];
+      const make = () =>
+        new Recorder({
+          readPlaylist: async () => (files.length ? playlist(files) : null),
+          readMaster: async () => masterFor(['480p']),
+          readSegment: async (_u, _r, f) => new TextEncoder().encode(`data:${f}`),
+          put: async (key, body) =>
+            void puts.set(key, typeof body === 'string' ? body : new TextDecoder().decode(body)),
+          api: {
+            start: async () => startId,
+            complete: async (_id, stats) => (completes.push(stats), 'done')
+          },
+          store: {
+            load: async (id) => saved.get(id) ?? null,
+            save: async (id, st) => void saved.set(id, structuredClone(st)),
+            remove: async (id) => void saved.delete(id)
+          },
+          now: () => clock
+        });
+      const segs = (n: number, from = 0): [string, number][] =>
+        Array.from({ length: n }, (_, i) => [`seg_${String(from + i).padStart(5, '0')}.ts`, 2]);
+      const uploaded = () => [...puts.keys()].filter((k) => k.endsWith('.ts')).sort();
+      return {
+        puts,
+        saved,
+        completes,
+        make,
+        segs,
+        uploaded,
+        setFiles: (f: [string, number][]) => (files = f),
+        advance: (ms: number) => (clock += ms)
+      };
+    };
+
+    it('uploads only the new segments of a continued run, with one discontinuity', async () => {
+      const t = setup();
+      const rec = t.make();
+      t.setFiles(t.segs(3));
+      await rec.capture('ana', ['480p'], 1, true);
+      // FFmpeg restarted (creator reconnect) and appended: old segments are still listed.
+      t.setFiles(t.segs(5));
+      await rec.capture('ana', ['480p'], 2, false);
+      assert.deepEqual(t.uploaded(), [
+        'recordings/rec-9/480p/000000.ts',
+        'recordings/rec-9/480p/000001.ts',
+        'recordings/rec-9/480p/000002.ts',
+        'recordings/rec-9/480p/000003.ts',
+        'recordings/rec-9/480p/000004.ts'
+      ]);
+      assert.equal(t.puts.get('recordings/rec-9/480p/000003.ts'), 'data:seg_00003.ts');
+      t.advance(30_000);
+      await rec.sweep(new Set());
+      const vod = t.puts.get('recordings/rec-9/480p/index.m3u8')!;
+      assert.equal(parseMediaPlaylist(vod).length, 5);
+      assert.equal(vod.split('#EXT-X-DISCONTINUITY').length - 1, 1);
+      assert.equal(t.completes.at(-1)?.durationSeconds, 10);
+    });
+
+    it('a restarted transcoder continuing a kept folder uploads nothing twice', async () => {
+      const t = setup();
+      t.setFiles(t.segs(3));
+      await t.make().capture('ana', ['480p'], 1, true);
+      // New transcoder process; FFmpeg resumed the same folder and added two segments.
+      t.setFiles(t.segs(5));
+      await t.make().capture('ana', ['480p'], 2, false);
+      assert.equal(t.uploaded().length, 5);
+      assert.equal(t.puts.get('recordings/rec-9/480p/000004.ts'), 'data:seg_00004.ts');
+    });
+
+    it('a new recording that inherits a kept folder skips what was there before', async () => {
+      const t = setup('rec-new');
+      t.setFiles(t.segs(4)); // the previous broadcast's tail
+      const rec = t.make();
+      await rec.capture('ana', ['480p'], 1, false);
+      assert.equal(t.uploaded().length, 0);
+      t.setFiles(t.segs(6));
+      await rec.capture('ana', ['480p'], 1, false);
+      assert.deepEqual(t.uploaded(), [
+        'recordings/rec-new/480p/000000.ts',
+        'recordings/rec-new/480p/000001.ts'
+      ]);
+      assert.equal(t.puts.get('recordings/rec-new/480p/000000.ts'), 'data:seg_00004.ts');
+    });
+  });
 });

@@ -21,11 +21,18 @@ export interface WorkerDeps {
     username: string,
     renditions: Rendition[],
     hasAudio: boolean,
-    sourceFps?: number | null
+    sourceFps?: number | null,
+    append?: boolean
   ) => RunningProcess;
+  /**
+   * True if the stream's live folder can be continued (an FFmpeg restart within the same
+   * broadcast with the same renditions) instead of being wiped. Defaults to never.
+   */
+  canResume?: (username: string, renditions: Rendition[]) => Promise<boolean>;
   /** True once every rendition playlist has enough segments to be played. */
   isPlayable: (username: string, renditions: Rendition[]) => Promise<boolean>;
-  prepareDir: (username: string) => Promise<void>;
+  /** Readies the live folder: wiped for a new run, or kept when `keep` (resuming). */
+  prepareDir: (username: string, keep?: boolean) => Promise<void>;
   removeDir: (username: string) => Promise<void>;
   publishState: (username: string, state: LadderState) => Promise<void>;
   clearState: (username: string) => Promise<void>;
@@ -34,8 +41,16 @@ export interface WorkerDeps {
   log?: (msg: string) => void;
   /** Delay before deleting a stopped stream's files (lets in-flight requests finish). */
   cleanupDelayMs?: number;
-  /** Called every tick for each running ladder (recording hook). `epoch` = FFmpeg process. */
-  onRunning?: (username: string, renditions: Rendition[], epoch: number) => Promise<void>;
+  /**
+   * Called every tick for each running ladder (recording hook). `epoch` = FFmpeg process;
+   * `fresh` = the run started with an empty folder (false when it continued the playlists).
+   */
+  onRunning?: (
+    username: string,
+    renditions: Rendition[],
+    epoch: number,
+    fresh: boolean
+  ) => Promise<void>;
   /** Called every tick with the usernames that currently have a running ladder. */
   onSweep?: (running: Set<string>) => Promise<void>;
 }
@@ -47,6 +62,8 @@ interface Job {
   proc: RunningProcess | null;
   stopping: boolean;
   startedAt: number;
+  /** The run started with an empty live folder (not a continuation). */
+  fresh: boolean;
 }
 
 interface Backoff {
@@ -109,7 +126,8 @@ export function createWorker(deps: WorkerDeps): Worker {
       renditions: [],
       proc: null,
       stopping: false,
-      startedAt: now()
+      startedAt: now(),
+      fresh: true
     };
     jobs.set(username, job);
     try {
@@ -117,13 +135,23 @@ export function createWorker(deps: WorkerDeps): Worker {
       if (job.stopping) return;
       if (!info.hasVideo) throw new Error('source has no video track');
       job.renditions = pickRenditions(info.height);
-      await deps.prepareDir(username);
+      // Same broadcast, same renditions, folder still fresh: continue it, so viewers keep the
+      // rewind window and their playlists don't reset on a creator reconnect.
+      const resume = (await deps.canResume?.(username, job.renditions).catch(() => false)) ?? false;
+      job.fresh = !resume;
+      await deps.prepareDir(username, resume);
       if (job.stopping) return;
-      const proc = deps.spawnLadder(username, job.renditions, info.hasAudio, info.frameRate);
+      const proc = deps.spawnLadder(
+        username,
+        job.renditions,
+        info.hasAudio,
+        info.frameRate,
+        resume
+      );
       job.proc = proc;
       job.phase = 'running';
       log(
-        `[ladder] ${username}: started ${job.renditions.map((r) => r.name).join('/')} (source ${info.height ?? '?'}p @ ${info.frameRate ?? '?'} fps, audio ${info.hasAudio})`
+        `[ladder] ${username}: ${resume ? 'resumed' : 'started'} ${job.renditions.map((r) => r.name).join('/')} (source ${info.height ?? '?'}p @ ${info.frameRate ?? '?'} fps, audio ${info.hasAudio})`
       );
       void proc.exited.then((code) => onExit(job, code));
     } catch (err) {
@@ -173,7 +201,7 @@ export function createWorker(deps: WorkerDeps): Worker {
       }
       if (deps.onRunning) {
         await deps
-          .onRunning(job.username, job.renditions, job.startedAt)
+          .onRunning(job.username, job.renditions, job.startedAt, job.fresh)
           .catch((err) =>
             log(`[record] ${job.username}: ${err instanceof Error ? err.message : err}`)
           );

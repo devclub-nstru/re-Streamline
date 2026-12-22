@@ -102,4 +102,23 @@ describe('ladder', () => {
     assert.equal(args[args.indexOf('-r') + 1], '30', 'explicit output rate even when unknown');
     assert.ok(args.indexOf('-r') > args.indexOf('-i'), '-r is an output option');
   });
+
+  it('never ends a live playlist, and continues it when resuming (append + discontinuity)', () => {
+    const base = {
+      input: 'rtsp://x/live/a',
+      outDir: '/hls/a',
+      renditions: [{ name: '480p', height: 480, videoKbps: 1400 }],
+      hasAudio: true,
+      segmentSeconds: 2,
+      playlistSize: 600
+    };
+    const flags = (o: object) => {
+      const a = buildFfmpegArgs({ ...base, ...o });
+      return a[a.indexOf('-hls_flags') + 1].split('+');
+    };
+    assert.ok(flags({}).includes('omit_endlist'));
+    assert.ok(!flags({}).includes('append_list'));
+    assert.ok(flags({ append: true }).includes('append_list'));
+    assert.ok(flags({ append: true }).includes('discont_start'));
+  });
 });
