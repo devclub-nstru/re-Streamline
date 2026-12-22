@@ -181,6 +181,10 @@ function Vod() {
   const { user } = useSession();
   const qc = useQueryClient();
   const controls = useRef<PlayerControls | null>(null);
+  // Replay links are signed and expire (about an hour). On 403/410 the player gets a fresh
+  // link and continues where it was.
+  const [linkEpoch, setLinkEpoch] = useState(0);
+  const [resumeFrom, setResumeFrom] = useState<number | null>(null);
 
   const { data, error } = useQuery({
     queryKey: ['recording', id, user?.id ?? 'anon'],
@@ -360,10 +364,19 @@ function Vod() {
       ) : rec.playbackUrl ? (
         <>
           <VideoPlayer
-            key={rec.id}
+            key={`${rec.id}#${linkEpoch}`}
             src={rec.playbackUrl}
             title={rec.title}
-            startAt={startAt}
+            startAt={resumeFrom ?? startAt}
+            onAuthExpired={() => {
+              const at = controls.current?.currentTime() ?? 0;
+              void qc
+                .refetchQueries({ queryKey: ['recording', id, user?.id ?? 'anon'] })
+                .then(() => {
+                  setResumeFrom(at);
+                  setLinkEpoch((n) => n + 1);
+                });
+            }}
             controlsRef={controls}
             onPlay={onPlay}
             onPause={(t) => user && started.current === id && save(t)}

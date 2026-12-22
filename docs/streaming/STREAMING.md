@@ -104,9 +104,17 @@ process per live stream.
 
 ## Playback
 
-- The API returns a **signed** live URL: `/hls/<expires>/<signature>/<username>/master.m3u8`.
+- Each broadcast writes its live HLS into its **own folder**, `<username>.<streamId>`. The
+  transcoder asks the API for the stream id (`GET /internal/media/live/:username`) when a ladder
+  starts.
+- The API returns a **signed** live URL, `/hls/<expires>/<signature>/<username>.<streamId>/master.m3u8`.
   nginx's `secure_link` checks it with `HLS_SIGNING_SECRET`, so PRIVATE broadcasts can't be
-  watched by guessing the path. MediaMTX also refuses passthrough reads of PRIVATE streams.
+  watched by guessing the path. A link for one broadcast never shows another broadcast of the
+  same channel (for example a later private one). MediaMTX also refuses passthrough reads of
+  PRIVATE streams.
+- Links are valid for 60–75 minutes and change every 15 minutes. Players fetch a fresh link on
+  403/410: the live page through its stream polling, the replay page by refetching the recording
+  and continuing at the same position.
 - The player is Video.js 10 with hls.js. It adapts quality automatically and offers a manual
   quality menu, live rewind (DVR) with a "LIVE" button that jumps back to the edge, and theatre mode.
 - Live playlists are served gzipped; segments are cacheable.
@@ -117,7 +125,10 @@ process per live stream.
   and playlists to `recordings/<recordingId>/` in MinIO as they're produced.
 - On finish, the replay master is rewritten to list only renditions that cover the whole broadcast,
   and the recording becomes `READY` (or `FAILED` if nothing usable was produced).
-- Replays play from `/vod/<id>/master.m3u8` through the HLS origin. Creators can hide or delete
+- Replays play from a **signed** URL, `/vod/<expires>/<signature>/<recordingId>/master.m3u8`,
+  through the HLS origin. The signature covers `<expires>/vod/<recordingId>`, so it is distinct
+  from live signatures. The API only returns it to viewers allowed to watch the replay, so a
+  hidden or private replay stops playing once its links expire (within about 75 minutes). Creators can hide or delete
   them in Studio → Recordings.
 - Disable recording with `RECORDING_ENABLED=false`.
 

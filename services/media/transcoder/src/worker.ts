@@ -29,6 +29,11 @@ export interface WorkerDeps {
    * broadcast with the same renditions) instead of being wiped. Defaults to never.
    */
   canResume?: (username: string, renditions: Rendition[]) => Promise<boolean>;
+  /**
+   * Resolves where this broadcast's live files go (its own folder per stream) before the
+   * ladder starts. Throwing backs off and retries like any other start failure.
+   */
+  resolveFolder?: (username: string) => Promise<void>;
   /** True once every rendition playlist has enough segments to be played. */
   isPlayable: (username: string, renditions: Rendition[]) => Promise<boolean>;
   /** Readies the live folder: wiped for a new run, or kept when `keep` (resuming). */
@@ -135,6 +140,8 @@ export function createWorker(deps: WorkerDeps): Worker {
       if (job.stopping) return;
       if (!info.hasVideo) throw new Error('source has no video track');
       job.renditions = pickRenditions(info.height);
+      await deps.resolveFolder?.(username);
+      if (job.stopping) return;
       // Same broadcast, same renditions, folder still fresh: continue it, so viewers keep the
       // rewind window and their playlists don't reset on a creator reconnect.
       const resume = (await deps.canResume?.(username, job.renditions).catch(() => false)) ?? false;

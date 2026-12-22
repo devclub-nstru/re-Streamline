@@ -52,7 +52,8 @@ FFmpeg ABR ladder (renditions picked from the source height, up to 720p/480p/360
    ├─► hls_data/<username>/  master.m3u8 + per-rendition playlists, LIVE_DVR_SECONDS of rewind
    └─► thumbnails (served under /img/thumbnails/…)
 
-Viewer ──GET /streams/:id──► api   returns a signed URL: /hls/<expires>/<sig>/<username>/master.m3u8
+Viewer ──GET /streams/:id──► api   returns a signed URL: /hls/<expires>/<sig>/<username>.<streamId>/master.m3u8
+                                   (one live folder per broadcast; valid 60–75 min, refreshed on 403/410)
 Viewer player (Video.js + hls.js) ──► hls-origin (nginx secure_link checks the signature) ──► segments
 ```
 
@@ -92,7 +93,8 @@ stream ends
 transcoder ──rewrites master.m3u8 with complete renditions only
            ──POST /internal/media/recordings/:id/complete──► api   READY (or FAILED), duration, size
 api ──► the creator is notified ("Recording ready")
-Viewer ──GET /vod/<id>──► web ──► hls-origin /vod/<id>/master.m3u8 ──► minio
+Viewer ──GET /vod/<id>──► web ──► hls-origin /vod/<expires>/<sig>/<id>/master.m3u8 ──► minio
+                                   (signed only for viewers allowed to watch the replay)
 ```
 
 - The creator can hide a replay (`published=false`) or delete it from Studio → Recordings.

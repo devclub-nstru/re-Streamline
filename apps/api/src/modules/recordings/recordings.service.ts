@@ -12,6 +12,7 @@ import type { ListRecordingsQuery, RecordingCompleteInput } from '@streamline/va
 import { config } from '../../config/env.js';
 import { deleteObject, deletePrefix } from '../../lib/storage.js';
 import { imageUrl } from '../../lib/user.js';
+import { signedVodPath } from '../../lib/mediaSign.js';
 import { StreamError } from '../streams/streams.service.js';
 import { reportError } from '../../lib/monitoring.js';
 
@@ -56,7 +57,9 @@ export function toRecordingDTO(r: Row): RecordingDTO {
     startedAt: r.startedAt.toISOString(),
     endedAt: r.endedAt?.toISOString() ?? null,
     playbackUrl:
-      r.status === 'READY' ? `${config.media.hlsOriginUrl}/vod/${r.id}/master.m3u8` : null,
+      r.status === 'READY'
+        ? `${config.media.hlsOriginUrl}${signedVodPath(r.id)}/master.m3u8`
+        : null,
     // The creator's custom stream thumbnail wins over the auto-captured cover frame.
     thumbnailUrl: imageUrl(r.stream.thumbnailKey ?? `thumbnails/rec-${r.id}.jpg`),
     isMature: r.stream.isMature,

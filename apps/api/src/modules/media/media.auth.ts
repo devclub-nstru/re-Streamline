@@ -160,6 +160,25 @@ export function createMediaAuthRouter(): Router {
 
   // ---- recordings (called by the transcoder, ADR-0007) ---------------------
 
+  // The transcoder asks which stream is broadcasting on a channel, to write its live HLS into
+  // that stream's own folder (`<username>.<streamId>`, see lib/mediaSign.ts).
+  router.get('/live/:username', async (req: Request, res: Response) => {
+    if (!secretMatches(req.query.secret)) return void res.status(401).end();
+    const username = usernameSchema.safeParse(req.params.username);
+    if (!username.success) return void res.status(400).end();
+    try {
+      const stream = await prisma.stream.findFirst({
+        where: { user: { username: username.data }, status: { in: ['STARTING', 'LIVE'] } },
+        select: { id: true }
+      });
+      if (!stream) return void res.status(404).end();
+      res.json({ success: true, data: { streamId: stream.id } });
+    } catch (err) {
+      reportError(err, '[MediaAuth] live lookup failed');
+      res.status(500).end();
+    }
+  });
+
   router.post('/recordings/start', async (req: Request, res: Response) => {
     if (!secretMatches(req.query.secret)) return void res.status(401).end();
     const username = usernameSchema.safeParse(req.body?.username);

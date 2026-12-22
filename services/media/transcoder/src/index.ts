@@ -11,7 +11,22 @@ import { createStorage } from './storage.ts';
 import { ThumbnailMaker } from './thumbnails.ts';
 
 const log = (msg: string) => console.log(`${new Date().toISOString()} ${msg}`);
-const dirFor = (username: string) => path.join(config.hlsDir, username);
+/**
+ * Live HLS folder per broadcast: `<username>.<streamId>` (resolved from the API when a ladder
+ * starts). A playback link is signed for one folder, so it can never show another broadcast of
+ * the same channel, such as a later private one.
+ */
+const folders = new Map<string, string>();
+const dirFor = (username: string) => path.join(config.hlsDir, folders.get(username) ?? username);
+/** Removes a channel's live folders, except `keep` (its current broadcast). */
+async function removeFolders(username: string, keep?: string) {
+  const entries = await readdir(config.hlsDir).catch(() => [] as string[]);
+  await Promise.all(
+    entries
+      .filter((e) => (e === username || e.startsWith(`${username}.`)) && e !== keep)
+      .map((e) => rm(path.join(config.hlsDir, e), { recursive: true, force: true }))
+  );
+}
 const inputFor = (username: string) => `${config.rtspUrl}/live/${username}`;
 const stateKey = (username: string) => `ladder:${username}`;
 const recordingKey = (id: string) => `recording:${id}`;
@@ -168,13 +183,26 @@ const worker = createWorker({
     );
     return Date.now() - Math.max(...times) <= RESUME_WINDOW_MS;
   },
+  resolveFolder: async (username) => {
+    const res = await fetch(internal(`/live/${username}`), { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error(`no live stream for ${username} (API ${res.status})`);
+    const { streamId } = ((await res.json()) as { data: { streamId: string } }).data;
+    folders.set(username, `${username}.${streamId}`);
+  },
   prepareDir: async (username, keep) => {
-    if (!keep) await rm(dirFor(username), { recursive: true, force: true });
+    // Older broadcasts' folders of this channel go; the current one is kept when resuming.
+    await removeFolders(username, keep ? folders.get(username) : undefined);
     await mkdir(dirFor(username), { recursive: true });
   },
-  removeDir: (username) => rm(dirFor(username), { recursive: true, force: true }),
+  removeDir: (username) => removeFolders(username),
   publishState: async (username, state) => {
-    await redis.set(stateKey(username), JSON.stringify(state), 'EX', config.stateTtlSeconds);
+    const streamId = folders.get(username)?.split('.')[1];
+    await redis.set(
+      stateKey(username),
+      JSON.stringify({ ...state, ...(streamId ? { streamId } : {}) }),
+      'EX',
+      config.stateTtlSeconds
+    );
   },
   clearState: async (username) => {
     await redis.del(stateKey(username));

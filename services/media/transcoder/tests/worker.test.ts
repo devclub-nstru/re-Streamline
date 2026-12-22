@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { createWorker, type LadderState, type RunningProcess } from '../src/worker.ts';
 
 function harness(
-  opts: { maxJobs?: number; height?: number; probeFails?: boolean; resume?: boolean } = {}
+  opts: {
+    maxJobs?: number;
+    height?: number;
+    probeFails?: boolean;
+    resume?: boolean;
+    resolve?: () => Promise<void>;
+  } = {}
 ) {
   let clock = 0;
   let paths: { name: string; ready: boolean }[] = [];
@@ -15,6 +21,7 @@ function harness(
     append: boolean;
   }[] = [];
   const prepared: { username: string; keep: boolean }[] = [];
+  const calls: string[] = [];
   const running: { username: string; fresh: boolean }[] = [];
   const states = new Map<string, LadderState>();
   const playable = new Set<string>();
@@ -41,7 +48,14 @@ function harness(
       return proc;
     },
     isPlayable: async (u) => playable.has(u),
-    prepareDir: async (u, keep) => void prepared.push({ username: u, keep: !!keep }),
+    prepareDir: async (u, keep) => {
+      calls.push(`prepare:${u}`);
+      prepared.push({ username: u, keep: !!keep });
+    },
+    resolveFolder: async (u) => {
+      calls.push(`resolve:${u}`);
+      await opts.resolve?.();
+    },
     ...(opts.resume === undefined ? {} : { canResume: async () => opts.resume! }),
     onRunning: async (u, _r, _e, fresh) => void running.push({ username: u, fresh }),
     removeDir: async (u) => void removed.push(u),
@@ -66,6 +80,7 @@ function harness(
     removed,
     prepared,
     running,
+    calls,
     setPaths: (p: typeof paths) => (paths = p),
     advance: (ms: number) => (clock += ms)
   };
@@ -197,5 +212,26 @@ describe('transcoder worker', () => {
     assert.equal(wiped.spawned[0].append, false);
     await wiped.tick();
     assert.equal(wiped.running.at(-1)?.fresh, true);
+  });
+
+  it("resolves the broadcast's own live folder before preparing it; retries if it cannot", async () => {
+    const ok = harness();
+    ok.setPaths([live('ana')]);
+    await ok.tick();
+    assert.deepEqual(ok.calls.slice(0, 2), ['resolve:ana', 'prepare:ana']);
+
+    let fail = true;
+    const h = harness({
+      resolve: async () => {
+        if (fail) throw new Error('API down');
+      }
+    });
+    h.setPaths([live('ben')]);
+    await h.tick();
+    assert.equal(h.spawned.length, 0, 'no ladder without a folder');
+    fail = false;
+    h.advance(2500); // past the first backoff
+    await h.tick();
+    assert.equal(h.spawned.length, 1);
   });
 });

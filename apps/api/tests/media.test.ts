@@ -212,7 +212,9 @@ describe('Media: go-live, publish auth and stream sync', () => {
       const res = await request(app).get(`/streams/${streamId}`);
       assert.match(
         res.body.data.stream.playbackUrl,
-        new RegExp(`^${config.media.hlsOriginUrl}/hls/\\d+/[\\w-]+/${ownerName}/master\\.m3u8$`)
+        new RegExp(
+          `^${config.media.hlsOriginUrl}/hls/\\d+/[\\w-]+/${ownerName}\\.${streamId}/master\\.m3u8$`
+        )
       );
       assert.deepEqual(res.body.data.stream.qualities, ['720p', '360p']);
 
@@ -228,6 +230,30 @@ describe('Media: go-live, publish auth and stream sync', () => {
       const fallback = await request(app).get(`/streams/${streamId}`);
       assert.deepEqual(fallback.body.data.stream.qualities, ['source']);
       assert.match(fallback.body.data.stream.playbackUrl, /:8888\/live\/.+\/index\.m3u8$/);
+    });
+
+    it('ignores a ladder left over from another broadcast of the channel', async () => {
+      assert.ok(await waitForRedis());
+      const state = {
+        renditions: [{ name: '480p', height: 480 }],
+        startedAt: new Date().toISOString(),
+        streamId: '00000000-0000-4000-8000-000000000000'
+      };
+      await getRedis().set(ladderKey(ownerName), JSON.stringify(state), 'EX', 30);
+      const res = await request(app).get(`/streams/${streamId}`);
+      assert.deepEqual(res.body.data.stream.qualities, ['source'], 'not this stream’s ladder');
+      assert.ok(!String(res.body.data.stream.playbackUrl ?? '').includes('/hls/'));
+      await getRedis().del(ladderKey(ownerName));
+    });
+
+    it('tells the transcoder which stream a channel is broadcasting (its live folder)', async () => {
+      const url = `/internal/media/live/${ownerName}`;
+      assert.equal((await request(app).get(url)).status, 401);
+      const res = await request(app).get(`${url}?secret=${SECRET}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.body.data.streamId, streamId);
+      const idle = await request(app).get(`/internal/media/live/${otherName}?secret=${SECRET}`);
+      assert.equal(idle.status, 404);
     });
 
     it('tolerates a short disconnect and clears it on reconnect', async () => {

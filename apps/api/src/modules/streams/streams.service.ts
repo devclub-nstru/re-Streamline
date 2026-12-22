@@ -45,9 +45,10 @@ function playback(s: StreamRow, ladder: LadderState | undefined) {
   const none = { playbackUrl: null, qualities: [] as string[] };
   if (s.status !== 'LIVE') return none;
   const user = s.user.username;
-  if (ladder) {
+  // A ladder left over from an earlier broadcast of the channel doesn't count.
+  if (ladder && (!ladder.streamId || ladder.streamId === s.id)) {
     return {
-      playbackUrl: `${config.media.hlsOriginUrl}${signedLivePath(user)}/master.m3u8`,
+      playbackUrl: `${config.media.hlsOriginUrl}${signedLivePath(user, s.id)}/master.m3u8`,
       qualities: ladder.renditions.map((r) => r.name)
     };
   }

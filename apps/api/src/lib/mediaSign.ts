@@ -1,23 +1,48 @@
 import crypto from 'node:crypto';
 import { config } from '../config/env.js';
 
-/** Live playback links stay valid for 6–7 hours and change at most once an hour. */
-const BUCKET_S = 3600;
-const VALID_BUCKETS = 7;
+/**
+ * Playback links stay valid for 60–75 minutes and change at most every 15 minutes (so
+ * caches and players see the same URL for a while). Players fetch a fresh link on 403/410.
+ */
+const BUCKET_S = 15 * 60;
+const VALID_BUCKETS = 5;
+
+const expiresAt = (nowMs: number) =>
+  (Math.floor(nowMs / 1000 / BUCKET_S) + VALID_BUCKETS) * BUCKET_S;
+
+const md5 = (value: string) => crypto.createHash('md5').update(value).digest('base64url');
 
 /**
- * Signs a channel's live HLS directory for the origin's nginx `secure_link`:
- * `/hls/<expires>/<sig>/<username>/master.m3u8`. The signature covers the whole
- * directory, so the relative variant playlists and segments inherit it.
- * sig = base64url(md5("<expires>/<username> <secret>")).
+ * Live HLS folder of one broadcast: `<username>.<streamId>`. The transcoder writes each
+ * stream into its own folder, so a link signed for one stream can never show another
+ * (e.g. a later private broadcast of the same channel).
  */
-export function signedLivePath(username: string, nowMs = Date.now()): string {
-  const expires = (Math.floor(nowMs / 1000 / BUCKET_S) + VALID_BUCKETS) * BUCKET_S;
-  const sig = crypto
-    .createHash('md5')
-    .update(`${expires}/${username} ${config.media.hlsSigningSecret}`)
-    .digest('base64url');
-  return `/hls/${expires}/${sig}/${username}`;
+export const liveFolder = (username: string, streamId: string) => `${username}.${streamId}`;
+
+/**
+ * Signs a stream's live HLS folder for the origin's nginx `secure_link`:
+ * `/hls/<expires>/<sig>/<folder>/master.m3u8`. The signature covers the whole folder, so the
+ * relative variant playlists and segments inherit it.
+ * sig = base64url(md5("<expires>/<folder> <secret>")).
+ */
+export function signedLivePath(username: string, streamId: string, nowMs = Date.now()): string {
+  const folder = liveFolder(username, streamId);
+  const expires = expiresAt(nowMs);
+  const sig = md5(`${expires}/${folder} ${config.media.hlsSigningSecret}`);
+  return `/hls/${expires}/${sig}/${folder}`;
+}
+
+/**
+ * Signs a replay for the origin: `/vod/<expires>/<sig>/<recordingId>/master.m3u8`. Only issued
+ * to viewers allowed to watch it, so hidden/private replays stop working once links expire.
+ * sig = base64url(md5("<expires>/vod/<recordingId> <secret>")) — the `vod/` prefix keeps live
+ * and replay signatures apart.
+ */
+export function signedVodPath(recordingId: string, nowMs = Date.now()): string {
+  const expires = expiresAt(nowMs);
+  const sig = md5(`${expires}/vod/${recordingId} ${config.media.hlsSigningSecret}`);
+  return `/vod/${expires}/${sig}/${recordingId}`;
 }
 
 /**
