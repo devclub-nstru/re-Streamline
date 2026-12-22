@@ -559,3 +559,29 @@ export const preferencesSchema = z
 export type PreferencesInput = z.infer<typeof preferencesSchema>;
 
 export const followNotifySchema = z.object({ notify: z.boolean() });
+
+/*
+ * Private meeting rooms (ADR-0014)
+ */
+export const createMeetingSchema = z.object({
+  title: z.string().trim().min(1, 'Give your meeting a name').max(80),
+  description: z.string().trim().max(500).optional(),
+  waitingRoom: z.boolean().default(true),
+  guestsCanShareScreen: z.boolean().default(true)
+});
+export type CreateMeetingInput = z.input<typeof createMeetingSchema>;
+
+export const updateMeetingSchema = z
+  .object({
+    waitingRoom: z.boolean(),
+    locked: z.boolean(),
+    guestsCanShareScreen: z.boolean()
+  })
+  .partial()
+  .strict();
+export type UpdateMeetingInput = z.infer<typeof updateMeetingSchema>;
+
+export const meetingAdmitSchema = z.object({ admit: z.boolean() });
+
+/** "kqd-mzrw-tpa": 3-4-3 lowercase letters. */
+export const MEETING_CODE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/;

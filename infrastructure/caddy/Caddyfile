@@ -40,6 +40,12 @@
 		reverse_proxy mediamtx:8888
 	}
 
+	# Meeting rooms (ADR-0014): LiveKit signalling (WebSocket). Media itself uses UDP 7882 /
+	# TCP 7881 directly.
+	handle /rtc* {
+		reverse_proxy livekit:7880
+	}
+
 	# Web app
 	handle {
 		reverse_proxy web:3000

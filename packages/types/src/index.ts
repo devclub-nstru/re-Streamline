@@ -1191,3 +1191,47 @@ export interface AdminCategoryDTO {
   streams: number;
   createdAt: string;
 }
+
+/* ---------- Private meeting rooms (ADR-0014) ---------- */
+
+export type MeetingStatus = 'LIVE' | 'ENDED';
+/** The signed-in user's place in a meeting. NONE: has not asked to join yet. */
+export type MeetingAccess = 'NONE' | 'WAITING' | 'ADMITTED' | 'DENIED' | 'REMOVED';
+
+export interface MeetingPerson {
+  id: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+}
+
+export interface MeetingDTO {
+  id: string;
+  code: string;
+  title: string;
+  description: string | null;
+  host: MeetingPerson;
+  status: MeetingStatus;
+  waitingRoom: boolean;
+  locked: boolean;
+  guestsCanShareScreen: boolean;
+  maxParticipants: number;
+  createdAt: string;
+  endedAt: string | null;
+  /** People in the call right now (from LiveKit; 0 when unknown). */
+  inCall: number;
+  isHost: boolean;
+  access: MeetingAccess;
+}
+
+/** Answer to "let me in": a LiveKit token once admitted. */
+export interface MeetingJoinResult {
+  access: MeetingAccess;
+  /** Only when access is ADMITTED. */
+  connection?: { serverUrl: string; token: string };
+}
+
+export interface MeetingJoinRequestDTO {
+  user: MeetingPerson;
+  requestedAt: string;
+}

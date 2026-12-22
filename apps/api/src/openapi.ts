@@ -315,6 +315,29 @@ const schemas: Record<string, Schema> = {
     streams: int(),
     createdAt: dateTime
   }),
+  MeetingPerson: obj({
+    id: uuid,
+    username: str(),
+    displayName: nullable(str()),
+    avatarUrl: nullable(str())
+  }),
+  Meeting: obj({
+    id: uuid,
+    code: str({ pattern: '^[a-z]{3}-[a-z]{4}-[a-z]{3}$' }),
+    title: str(),
+    description: nullable(str()),
+    host: ref('MeetingPerson'),
+    status: { type: 'string', enum: ['LIVE', 'ENDED'] },
+    waitingRoom: bool,
+    locked: bool,
+    guestsCanShareScreen: bool,
+    maxParticipants: int(),
+    createdAt: dateTime,
+    endedAt: nullable(dateTime),
+    inCall: int(),
+    isHost: bool,
+    access: { type: 'string', enum: ['NONE', 'WAITING', 'ADMITTED', 'DENIED', 'REMOVED'] }
+  }),
   Notification: obj({
     id: uuid,
     type: { type: 'string', enum: ['LIVE', 'NEW_FOLLOWER', 'RECORDING_READY'] },
@@ -329,6 +352,7 @@ const schemas: Record<string, Schema> = {
 
 const id = pathParam('id', uuid);
 const username = pathParam('username', str({ pattern: '^[a-zA-Z0-9_]{3,30}$' }));
+const meetingCode = pathParam('code', str({ pattern: '^[a-z]{3}-[a-z]{4}-[a-z]{3}$' }));
 const channelQ = query('channel', str(), 'A channel you moderate (default: your own)');
 const forbidden = { '403': err('Not allowed for your role') };
 const credentials = obj({ email: str({ format: 'email' }), password: str() });
@@ -1437,6 +1461,164 @@ const paths: Record<string, Record<string, Op>> = {
     })
   },
 
+  '/meetings': {
+    get: op({
+      summary: 'Live meetings you host',
+      tags: ['Meetings'],
+      security: auth,
+      responses: { '200': ok(obj({ meetings: arr(ref('Meeting')) })), ...unauthorized }
+    }),
+    post: op({
+      summary: 'Start a meeting',
+      tags: ['Meetings'],
+      security: auth,
+      requestBody: json(
+        obj(
+          {
+            title: str({ maxLength: 80 }),
+            description: str({ maxLength: 500 }),
+            waitingRoom: bool,
+            guestsCanShareScreen: bool
+          },
+          ['title']
+        )
+      ),
+      responses: {
+        '201': ok(obj({ meeting: ref('Meeting') }), 'Started'),
+        '400': err('Invalid details'),
+        '409': err('You already host the maximum number of meetings'),
+        ...unauthorized
+      }
+    })
+  },
+  '/meetings/{code}': {
+    get: op({
+      summary: 'A meeting, with your access to it',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode],
+      responses: {
+        '200': ok(obj({ meeting: ref('Meeting') })),
+        '404': err('No such meeting'),
+        ...unauthorized
+      }
+    }),
+    patch: op({
+      summary: 'Host: waiting room, lock, guest screen sharing',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode],
+      requestBody: json(obj({ waitingRoom: bool, locked: bool, guestsCanShareScreen: bool }, [])),
+      responses: {
+        '200': ok(obj({ meeting: ref('Meeting') })),
+        '403': err('Not the host'),
+        '410': err('The meeting has ended'),
+        ...unauthorized
+      }
+    })
+  },
+  '/meetings/{code}/join': {
+    post: op({
+      summary: 'Ask to join; returns a LiveKit token once admitted (call again while waiting)',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode],
+      responses: {
+        '200': ok(
+          obj(
+            {
+              access: { type: 'string', enum: ['WAITING', 'ADMITTED', 'DENIED', 'REMOVED'] },
+              connection: obj({ serverUrl: str(), token: str() })
+            },
+            ['access']
+          )
+        ),
+        '403': err('The meeting is locked'),
+        '409': err('The meeting is full'),
+        '410': err('The meeting has ended'),
+        '503': err('The meeting server is unavailable'),
+        ...unauthorized
+      }
+    }),
+    delete: op({
+      summary: 'Withdraw your request to join',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode],
+      responses: { '204': noContent, ...unauthorized }
+    })
+  },
+  '/meetings/{code}/requests': {
+    get: op({
+      summary: 'Host: people in the waiting room',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode],
+      responses: {
+        '200': ok(
+          obj({ requests: arr(obj({ user: ref('MeetingPerson'), requestedAt: dateTime })) })
+        ),
+        '403': err('Not the host'),
+        ...unauthorized
+      }
+    })
+  },
+  '/meetings/{code}/requests/admit-all': {
+    post: op({
+      summary: 'Host: admit everyone waiting',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode],
+      responses: {
+        '200': ok(obj({ admitted: int() })),
+        '403': err('Not the host'),
+        ...unauthorized
+      }
+    })
+  },
+  '/meetings/{code}/requests/{userId}': {
+    post: op({
+      summary: 'Host: admit or refuse someone waiting',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode, pathParam('userId', uuid)],
+      requestBody: json(obj({ admit: bool })),
+      responses: {
+        '200': ok(obj({})),
+        '403': err('Not the host'),
+        '404': err('Not waiting'),
+        ...unauthorized
+      }
+    })
+  },
+  '/meetings/{code}/participants/{userId}/remove': {
+    post: op({
+      summary: 'Host: disconnect someone and keep them out',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode, pathParam('userId', uuid)],
+      responses: { '200': ok(obj({})), '403': err('Not the host'), ...unauthorized }
+    })
+  },
+  '/meetings/{code}/participants/{userId}/mute': {
+    post: op({
+      summary: "Host: mute someone's microphone",
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode, pathParam('userId', uuid)],
+      responses: { '200': ok(obj({ muted: bool })), '403': err('Not the host'), ...unauthorized }
+    })
+  },
+  '/meetings/{code}/end': {
+    post: op({
+      summary: 'Host: end the meeting for everyone',
+      tags: ['Meetings'],
+      security: auth,
+      parameters: [meetingCode],
+      responses: { '200': ok(obj({})), '403': err('Not the host'), ...unauthorized }
+    })
+  },
+
   '/reports': {
     post: op({
       summary: 'Report a stream, chat message or user',
@@ -1883,6 +2065,14 @@ const paths: Record<string, Record<string, Op>> = {
   },
 
   // ---- internal (MediaMTX / transcoder) ---------------------------------------
+  '/internal/meetings/livekit': {
+    post: op({
+      summary: 'LiveKit webhook (signed with the LiveKit API key)',
+      tags: ['Internal'],
+      requestBody: json(obj({ event: str() }, ['event'])),
+      responses: { '200': ok(obj({})), '401': { description: 'Bad signature' } }
+    })
+  },
   '/internal/media/auth': {
     post: op({
       summary: 'MediaMTX publish authorisation callback',
@@ -1947,7 +2137,8 @@ const TAGS: Record<string, string> = {
   Waitlist: 'Pre-launch waitlist',
   Admin: 'Reports and platform administration',
   Platform: 'Public platform status',
-  Internal: 'Called by MediaMTX and the transcoder (shared secret), not by browsers'
+  Meetings: 'Private meeting rooms (LiveKit, not recorded)',
+  Internal: 'Called by MediaMTX, the transcoder and LiveKit (signed), not by browsers'
 };
 
 /** `GET /streams/{id}/go-live` -> `getStreamsIdGoLive` */

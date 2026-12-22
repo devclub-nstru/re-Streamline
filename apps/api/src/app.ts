@@ -26,6 +26,10 @@ import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
 import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
 import { docsHtml, openApiDocument } from './openapi.js';
 import { createWaitlistRouter } from './modules/waitlist/waitlist.routes.js';
+import {
+  createMeetingsRouter,
+  createMeetingsWebhookRouter
+} from './modules/meetings/meetings.routes.js';
 
 export function createApp(): express.Application {
   const app = express();
@@ -69,7 +73,8 @@ export function createApp(): express.Application {
         moderation: '/moderation',
         recordings: '/recordings',
         analytics: '/analytics',
-        notifications: '/notifications'
+        notifications: '/notifications',
+        meetings: '/meetings'
       }
     });
   });
@@ -102,6 +107,7 @@ export function createApp(): express.Application {
   app.use('/reports', createReportsRouter());
   app.use('/admin', createAdminRouter());
   app.use('/internal/media', createMediaAuthRouter());
+  app.use('/internal/meetings', createMeetingsWebhookRouter());
   app.use('/streams', createStreamsRouter());
   app.use('/stream-key', createStreamKeyRouter());
   app.use('/categories', createCategoriesRouter());
@@ -110,6 +116,7 @@ export function createApp(): express.Application {
   app.use('/recordings', createRecordingsRouter());
   app.use('/analytics', createAnalyticsRouter());
   app.use('/notifications', createNotificationsRouter());
+  app.use('/meetings', createMeetingsRouter());
   app.use('/waitlist', createWaitlistRouter());
   app.use('/api/waitlist', createWaitlistRouter());
 

@@ -13,7 +13,8 @@ import {
   Play,
   Search,
   Settings,
-  Shield
+  Shield,
+  Users
 } from 'lucide-react';
 import { isStaff } from '@streamline/types';
 import { categoryMeta } from '@/lib/categories';
@@ -36,7 +37,8 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: '/', label: 'Home', icon: <Home size={21} />, exact: true, match: /^\/watch\// },
       { href: '/browse', label: 'Explore', icon: <Compass size={21} /> },
-      { href: '/following', label: 'Following', icon: <Heart size={21} /> }
+      { href: '/following', label: 'Following', icon: <Heart size={21} /> },
+      { href: '/meet', label: 'Meetings', icon: <Users size={21} /> }
     ]
   }
 ];
