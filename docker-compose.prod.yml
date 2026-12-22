@@ -36,7 +36,7 @@ services:
     volumes:
       - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
-    depends_on: [web, api, realtime, hls-origin, mediamtx]
+    depends_on: [web, api, realtime, hls-origin, mediamtx, livekit]
 
   web:
     build: { <<: *build, target: web }
@@ -63,6 +63,11 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-streamline-media}
+      # Meeting rooms (ADR-0014). Browsers reach LiveKit through the edge at /rtc (same origin).
+      LIVEKIT_API_URL: http://livekit:7880
+      LIVEKIT_PUBLIC_URL: ''
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-streamline}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET (32+ chars)}
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -146,6 +151,35 @@ services:
       - '${WEBRTC_ICE_PORT:-8189}:8189/tcp'
     volumes:
       - ./infrastructure/mediamtx/mediamtx.yml:/mediamtx.yml:ro
+
+  # Meeting rooms (ADR-0014): WebRTC SFU only. No Egress is deployed, so nothing is recorded.
+  livekit:
+    image: livekit/livekit-server:v1.14
+    restart: unless-stopped
+    environment:
+      LIVEKIT_KEYS: '${LIVEKIT_API_KEY:-streamline}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}'
+      # Public IP for media. Empty: discovered with STUN (use_external_ip below).
+      NODE_IP: ${LIVEKIT_NODE_IP:-}
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+        room:
+          auto_create: false
+          empty_timeout: 300
+          departure_timeout: 120
+          max_participants: 20
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:-streamline}
+          urls:
+            - http://api:4000/internal/meetings/livekit
+        logging:
+          level: info
+    ports:
+      - '${LIVEKIT_TCP_PORT:-7881}:7881/tcp'
+      - '${LIVEKIT_UDP_PORT:-7882}:7882/udp'
 
   transcoder:
     build: ./services/media/transcoder

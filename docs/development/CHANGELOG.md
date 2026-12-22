@@ -14,6 +14,224 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — Meeting lobby: setup check, host controls before joining, rename
+
+- **Type:** Feature / UI (web), API change
+- **Status:** Implemented. Checked with screenshots and API calls. Branch `feat/meetings`, not committed.
+- **Changes made in this task:**
+  - **API:**
+    - `PATCH /meetings/:code` also accepts `title` (1–80) and `description` (≤500; empty or `null` clears it). See `updateMeetingSchema` in `packages/validation`.
+    - OpenAPI updated; new test "the host renames a meeting and clears its description".
+  - **Lobby** (`components/meet/PreJoin.tsx`):
+    - **Check your setup:**
+      - Microphone, camera and speaker cards, each with a status (Working / Off / Starting… / Not working) and a microphone level bar.
+      - Speaker picker with **Play test sound**, shown only where the browser can switch outputs (`setSinkId`). The chosen speaker is passed to LiveKit as `audioOutput` (`MeetingRoom.tsx`).
+      - A level indicator on the preview; ⌘D/⌘E shortcuts in the lobby, with tooltips; **Try again** after a camera/mic error; a "You will join with microphone on · camera on" line.
+    - **Host, before joining:**
+      - **Asking to join** list with Admit / Deny / Admit all, polled every 3 s.
+      - Full invite link with Copy and the share sheet, plus the code.
+      - **Settings** switches: waiting room, lock, everyone can present. They save at once.
+      - **End meeting for everyone**, with confirmation.
+      - **Edit** (pencil) dialog for the name and description.
+    - **Guests** see what to expect: "The host lets you in" or "You join straight away", whether they can present, and Locked.
+- **Validation:**
+  - `apps/api`: meetings and OpenAPI tests 26 passed; typecheck and lint pass.
+  - `packages/validation` rebuilt (`pnpm build`).
+  - `apps/web`: typecheck, lint and `pnpm test` (22) pass. The earlier rate-limited signup test passes again.
+  - **Against the running dev stack (LAN edge):**
+    - Renaming returned 200.
+    - A guest's "Ask to join" appeared in the host's lobby, and **Admit** put the guest into the call.
+    - The Lock switch saved (`locked: true` read back).
+    - The Edit dialog opened.
+  - Screenshots: host and guest lobby, Edit dialog. They showed device cards out of line, caused by `globals.css` `label { margin-bottom }` and grid row stretch; fixed with `align-content: start` and a margin reset.
+  - Test accounts deleted.
+- **Known limitations:**
+  - The test sound was not heard (headless).
+  - Speaker choice is not offered in Safari/Firefox, where `setSinkId` is missing.
+  - The host can admit people before joining, so a guest may wait alone in the call until the host joins.
+
+### 2026-12-23 — In-call screen in Streamline's style
+
+- **Type:** UI (web)
+- **Status:** Implemented. Checked with screenshots. Branch `feat/meetings`, not committed.
+- **Changes made in this task** (`components/meet/Call.tsx`, `styles/app.css`):
+  - The call still covers the whole window. It now follows the app's light/dark theme on the app frame background; only the video tiles and the lobby preview stay dark.
+  - **Header card:** StreamLine mark, title, live dot with timer and people count, Locked; "Private · not recorded" pill; the code with copy; an **Invite** button that opens the share sheet.
+  - **Controls:** a rounded dock card. Mic and camera buttons use the theme's soft grey; leave stays red.
+  - **Side panels:** People and Chat are app cards (radius 22).
+  - **"You are the only one here":** a single-row card with Copy link and Share.
+  - Toasts are offset to sit above the dock.
+  - Phone width: smaller padding; the code and privacy pill are hidden.
+- **Validation:**
+  - `apps/web`: typecheck and lint pass.
+  - `pnpm test` in `apps/web`: 21 passed, 1 failed. The failing suite ("Frontend Signup Submission") signs up against the running dev API and got 429 "Too many authentication attempts": the signup rate limit, used up by this task's screenshot accounts. It is not caused by the change. Not re-run after the 15-minute window.
+  - **Screenshots** (two headless Chrome instances, fake cameras, LAN edge): host alone (dark); two people with People panel (dark); guest with Chat open (light).
+  - The first light-theme pass showed dark tile name labels on dark video; fixed by giving video surfaces their own text colour.
+  - Test accounts deleted.
+- **Known limitations:** phone-width call and screen-share spotlight were not re-screenshotted after the restyle.
+
+### 2026-12-23 — Meeting lobby in the app layout; call uses the app's dark palette
+
+- **Type:** UI (web), small API change
+- **Status:** Implemented. Checked with screenshots through the LAN edge. Branch `feat/meetings`, not committed.
+- **Changes made in this task:**
+  - **Route:** `/meet/<code>` moved from `app/(platform)/meet/[code]` to `app/(platform)/(viewer)/meet/[code]`.
+    - The lobby, waiting and ended screens now use the normal sidebar and top bar.
+    - Only the call itself still covers the whole window.
+  - **Lobby** (`PreJoin.tsx`, `MeetingRoom.tsx`), built from app cards and tokens, follows the light/dark theme:
+    - Breadcrumb (Meetings / title).
+    - Preview card: name chip, mic and camera buttons, microphone and camera pickers, mic level bars.
+    - Side card:
+      - "Private meeting" pill, title, host and description;
+      - who is in the call, with avatars when allowed;
+      - settings chips (waiting room, presenting, locked);
+      - a full-width Join/Ask to join button and the waiting state;
+      - for the host: Invite people (code, Copy link, share sheet); a privacy line.
+  - **Other screens:** the ended, refused and disconnected screens are cards in the app layout.
+  - **Call colours:** now the app's neutral dark (`#141416` / `#1d1d20`) instead of the bluish `#0b0b12`.
+  - **API:** `GET /meetings/:code` includes `people` (who is in the call) only for the host and admitted guests. Anyone else with the link still sees only the count.
+- **Validation:**
+  - `apps/api`: meetings and OpenAPI tests 25 passed (the home test now also checks `people` on `GET /meetings/:code` for admitted and waiting users); lint passes.
+  - `apps/web`: typecheck, lint and `pnpm test` (22) pass.
+  - The first typecheck failed on stale generated route types for the old path in `.next-dev/types` and `.next/types`. Removing those two generated folders fixed it.
+  - **Screenshots** (headless Chrome, fake camera, `https://10.7.1.208:8443`, 3 test accounts, deleted afterwards):
+    - host lobby, dark and light, with an admitted friend in the call;
+    - waiting guest (count only, then "Asking to join…");
+    - in-call view;
+    - "meeting has ended" card.
+- **Known limitations:**
+  - While in a call, the app shell still sits under the full-window call. Its keyboard shortcuts (such as ⌘K search) may still fire; not tested.
+  - The phone layout of the lobby was not screenshotted.
+
+### 2026-12-23 — Meetings home (`/meet`) redesign; room uses the app's teal accent
+
+- **Type:** Feature / UI (web), API change
+- **Status:**
+  - Implemented and checked in headless Chrome through the LAN edge (dark, light, phone width, menu and both dialogs).
+  - Branch `feat/meetings`, not committed.
+- **Changes made in this task:**
+  - **API:**
+    - `GET /meetings` now returns `{ hosted, joined, recent }` instead of `{ meetings }`:
+      - `joined`: live meetings you were admitted to;
+      - `recent`: your meetings that ended in the last 30 days, up to 6.
+    - Live entries include `people`: up to 6 people in the call, looked up from LiveKit.
+    - New type `MeetingHome`; `MeetingDTO.people` is optional. OpenAPI updated.
+  - **Web:** `components/meet/MeetingsHome.tsx` and `components/meet/MeetingDialogs.tsx` replace the old form page.
+    - Hero with an illustrated call and the **New meeting** menu (instant / for later / set up and start).
+    - Join box that turns a pasted link into its code.
+    - **Happening now** cards: live first; status, flags, avatars, Invite, Open/Rejoin; host menu with lock, waiting room and end.
+    - **Recent meetings** with Start again; How it works; privacy note.
+    - Set-up dialog. Share sheet with Copy, the code, Share…, WhatsApp, Email, Copy invitation, Join now.
+    - New helpers `timeAgo` and `instantTitle` in `lib/meetings.ts`.
+  - **Room colours:** the meeting room's purple (`#7c6bff`) was replaced by the app's teal tokens (primary, speaking outline, active buttons, badges).
+  - Docs: `docs/product/FEATURES.md`.
+- **Validation:**
+  - `apps/api`: meetings and OpenAPI tests 25 passed. New test: `joined` with people in the call; people still waiting do not see it; `recent` after ending.
+  - `apps/api`: `pnpm typecheck` and `pnpm lint` pass.
+  - `apps/web`: `pnpm test` 22 passed (new `timeAgo` and `instantTitle` test); typecheck and lint pass.
+  - **Screenshots** (headless Chrome, `https://10.7.1.208:8443`; a second browser joined one meeting through LiveKit so its card showed who was in the call): 1440×900 dark and light, 400 px wide, New meeting menu, set-up dialog, share sheet.
+    - First pass found three things, all fixed: the 🎉 overlapped the meeting code in the hero picture; two cards left an empty third column; empty meetings were listed before live ones.
+  - The two test accounts were deleted afterwards.
+  - Follow-up: the page was capped at 1240 px, which left the right side empty on wide screens. The cap is removed; only the hero picture is limited (640 px). Checked with a 1900 px wide screenshot, and the test account was deleted.
+- **Known limitations / not tested:**
+  - The meeting room after the colour change was not screenshotted; only colour tokens changed.
+  - WhatsApp and Email open links built by the app; real sending was not tried. Share… appears only where the browser supports `navigator.share`.
+  - "Recent" lists ended meetings from the host's own `Meeting` rows. No new data is stored, but ended meetings are now shown back to their host.
+
+### 2026-12-22 — Meetings: private, invite-only video rooms (LiveKit)
+
+- **Type:** Feature / Architecture (new media service) / Infrastructure
+- **Status:**
+  - Implemented. Tested end to end in headless Chrome (two separate browsers, fake devices), plus a 20-person load test on the SFU.
+  - Branch `feat/studio-screen-share`, not committed.
+- **Decision:** [ADR-0014](../decisions/0014-private-meeting-rooms-livekit.md).
+  - A LiveKit SFU (`livekit/livekit-server:v1.14`) runs as its own service, separate from the broadcast pipeline (MediaMTX → transcoder → HLS), which is not touched.
+  - Reason: HLS gives about 6 s of delay and is one-way. Calls need under a second and many-to-many media.
+  - Alternatives in the ADR: MediaMTX WHEP only, mediasoup, a P2P mesh, hosted services.
+  - No Egress is deployed, so nothing is recorded. Chat uses LiveKit data messages and is not stored.
+- **Changes made in this task:**
+  - **Database:**
+    - `Meeting` and `MeetingParticipant` with their enums. Migration `20261222180000_meetings`.
+    - Participant rows are deleted when a meeting ends.
+  - **API** (`apps/api/src/modules/meetings/`), all routes require sign-in:
+    - `/meetings`: start and list.
+    - `/meetings/:code`: read; `PATCH` for waiting room, lock and guest screen sharing.
+    - `/meetings/:code/join`: ask to join, which returns a LiveKit token once admitted (polled while waiting); `DELETE` withdraws the request.
+    - `/requests`: list, admit, deny, admit all.
+    - `/participants/:id/mute` and `/participants/:id/remove`.
+    - `/end`.
+  - **Webhook** `/internal/meetings/livekit`, signed by LiveKit:
+    - `room_finished` ends the meeting.
+    - `participant_joined` disconnects anyone not admitted, such as a cached token after removal.
+  - **API rules:**
+    - Codes look like `abc-defg-hij` (about 47 bits).
+    - Up to 3 live meetings per host. 20 people per meeting; the host always gets in.
+    - Meetings end after 24 h.
+    - A waiting request drops off the host's list 20 s after its waiting screen stops asking.
+    - The LiveKit server API sits behind a `MeetingRtc` interface, so tests use a fake.
+  - **Config:** `LIVEKIT_API_URL`, `LIVEKIT_PUBLIC_URL` (empty means the same origin, through the edge `/rtc`), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (required in production).
+  - **OpenAPI:** documents the new routes, a `Meetings` tag, and the `Meeting` and `MeetingPerson` schemas.
+  - **Web:**
+    - Sidebar entry **Meetings**.
+    - `/meet`: start form (name, description, waiting room, guest screen sharing), join by link or code, your live meetings.
+    - `/meet/[code]`: full window. Lobby with camera preview, mic level meter, device pickers, and Join / Ask to join. Waiting screen.
+    - In the call:
+      - grid, or a spotlight while someone presents;
+      - pin, speaking outline, mic, camera and device menus;
+      - screen share with sound, reactions;
+      - People and Chat panels; ⌘/Ctrl+D and ⌘/Ctrl+E shortcuts.
+    - Host controls: admit or deny (toast or panel), mute, remove, lock, toggle the waiting room and guest screen sharing, end for everyone.
+    - Screens for removed, denied, locked, full, ended, left/rejoin and disconnected.
+    - In a call, toasts sit above the control bar.
+    - Login and signup honour `?next=` (same-site paths only), so invite links survive signing in.
+    - New files: `components/meet/{MeetingRoom,PreJoin,Call}.tsx`, `lib/meetings.ts`. Styles in `styles/app.css`. The room is always dark.
+    - Client settings: simulcast (180p/360p/720p), adaptive stream, dynacast, DTX/RED audio, 1080p15 screen share.
+  - **Infrastructure:**
+    - `docker-compose.yml`: `livekit` service (7880 signalling, 7881/tcp and 7882/udp media; webhook to the host API).
+    - `docker-compose.prod.yml`: `livekit` service and API env. Caddy `/rtc*` → `livekit:7880`.
+    - LAN mode: the overlay advertises `LAN_HOST`, `Caddyfile.lan` routes `/rtc*`, `lan.sh` sets `LIVEKIT_PUBLIC_URL=` and `down` restores LiveKit.
+    - `.env.example` and `.env.production.example` updated.
+  - **Dependencies:** `livekit-server-sdk` 2.21 (API); `livekit-client` 2.26 and `@livekit/components-react` 2.9 (web).
+  - **Docs:**
+    - ADR-0014.
+    - `docs/product/FEATURES.md` (section 16a, plus follow-ups under "Not built yet").
+    - `docs/deployment/DEPLOYMENT.md` (service and ports; table re-aligned by Prettier).
+    - `docs/development/LAN_MODE.md`.
+- **Validation:**
+  - `apps/api`:
+    - `pnpm test`: 200 passed, 0 failed, including the new `tests/meetings.test.ts` (20 tests: waiting room, deny, withdraw, stale requests, admit all, lock, no waiting room, screen-share permission pushed to connected guests, remove and rejoin refused, full, LiveKit down → 503, end, 24 h expiry, webhook signature, room_finished, unadmitted join kicked).
+    - `pnpm typecheck` and `pnpm lint` pass.
+  - `apps/web`:
+    - `pnpm test`: 21 passed (new `tests/meetings.test.ts`: code parsing, LiveKit URL, grid columns, `next=` safety).
+    - `pnpm typecheck`, `pnpm lint` and `pnpm build` pass. `/meet` is 153 kB and `/meet/[code]` 351 kB first load; LiveKit is loaded only on the room page.
+  - **End to end** (`pnpm dev` stack: API 4001, web 3001, LiveKit 1.14.1 in Docker; two separate headless Chrome instances with fake camera and mic):
+    - The host started a meeting from the form and joined.
+    - The guest opened the link and asked to join. The host got the "wants to join" toast and clicked Admit; the guest was in the call 0.65–0.79 s later.
+    - Both saw two playing tiles.
+    - WebRTC stats on localhost: RTT 1 ms; video jitter buffer 7–9 ms; audio jitter buffer 30–43 ms; simulcast layers q/h/f = 320×180 / 640×360 / 1280×720 sent; 640×360 received at 19–20 fps.
+    - Chat and a reaction reached the host.
+    - The guest's screen share showed as the host's spotlight.
+    - The host turned off guest screen sharing, and the guest's button became disabled.
+    - Muting set the guest's mic to off. Removing showed "You were removed".
+    - Ending for everyone showed "This meeting has ended" and closed the room.
+  - **First run found two UI bugs, now fixed:** the chat toast covered the People and Chat buttons, and with two people the tiles stuck to the top instead of being centred.
+  - **Load test** (`lk perf load-test`, LiveKit CLI 3.0.2, same machine, 40 s):
+    - 20 video publishers (simulcast) and 20 subscribers on a 5×5 layout.
+    - 400/400 tracks received, 0% packet loss, 4.2 Mbps average per subscriber (84 Mbps total).
+    - With the default "speaker" layout: 120/400 tracks (6 each, as designed), 0% loss.
+  - **Cleanup:** the test accounts (7) and the load-test room were removed from the dev database and LiveKit. `docker compose -f docker-compose.prod.yml config` reports only the missing required variables of the example file.
+- **Notes:**
+  - `prisma migrate dev` wanted to reset the dev database (drift unrelated to this change). The migration was generated with `prisma migrate diff` from the committed schema instead, then applied with `migrate deploy`. Nothing was reset.
+  - A second `next dev` (port 3005) shares `.next-dev` with the running dev server and served the other server's chunks. Tests were moved to the existing dev stack.
+- **Manual check by the creator (2026-12-23):** a real meeting with 5 people worked. The creator reported this; no browsers, networks or numbers were recorded.
+- **Known limitations / not tested:**
+  - Beyond the creator's 5-person check: Safari, Firefox, mobile and a production deploy not confirmed. Calls with more than 5 real people were not tested.
+  - The latency figures are from localhost. Over the internet, expect about 100–300 ms depending on distance; this was not measured.
+  - No TURN server: a participant whose network blocks UDP 7882 and TCP 7881 cannot connect. Media is decrypted at the SFU (no end-to-end encryption). Both are follow-ups in the ADR.
+  - The load test used synthetic clients, not 20 browsers. Client CPU with 20 decoded videos was not measured.
+  - Host transfer, raise hand and scheduled meetings are not built. If the host leaves, the meeting continues and the host can rejoin.
+  - Reactions and chat are only seen by people connected at that moment (by design: nothing is stored).
+
 ### 2026-12-22 — Studio: camera stays on screen for viewers while sharing, also with the tab in the background
 
 - **Type:** Bug fix / Feature (web)

@@ -4,17 +4,18 @@ StreamLine ships as Docker images and a single Compose file (`docker-compose.pro
 
 ## What runs
 
-| Service                      | Image / source                                                  | Public?                                                                         |
-| ---------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `edge`                       | Caddy 2 (automatic HTTPS)                                       | 80, 443                                                                         |
-| `web`                        | `infrastructure/docker/Dockerfile` → `web` (Next.js standalone) | via edge `/`                                                                    |
-| `api`                        | Dockerfile → `api`                                              | via edge `/api`                                                                 |
-| `realtime`                   | Dockerfile → `realtime`                                         | via edge `/socket.io`                                                           |
-| `migrate`                    | Dockerfile → `migrate` (runs once)                              | no                                                                              |
-| `mediamtx`                   | `bluenviron/mediamtx`                                           | RTMP 1935, WebRTC ICE 8189 (UDP+TCP); WHIP and passthrough HLS via edge `/live` |
-| `transcoder`                 | `services/media/transcoder`                                     | no                                                                              |
-| `hls-origin`                 | nginx                                                           | via edge `/hls`, `/vod`                                                         |
-| `postgres`, `redis`, `minio` | official / community images                                     | no                                                                              |
+| Service                      | Image / source                                                  | Public?                                                                                             |
+| ---------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `edge`                       | Caddy 2 (automatic HTTPS)                                       | 80, 443                                                                                             |
+| `web`                        | `infrastructure/docker/Dockerfile` → `web` (Next.js standalone) | via edge `/`                                                                                        |
+| `api`                        | Dockerfile → `api`                                              | via edge `/api`                                                                                     |
+| `realtime`                   | Dockerfile → `realtime`                                         | via edge `/socket.io`                                                                               |
+| `migrate`                    | Dockerfile → `migrate` (runs once)                              | no                                                                                                  |
+| `mediamtx`                   | `bluenviron/mediamtx`                                           | RTMP 1935, WebRTC ICE 8189 (UDP+TCP); WHIP and passthrough HLS via edge `/live`                     |
+| `livekit`                    | `livekit/livekit-server:v1.14`                                  | Meeting rooms SFU (ADR-0014): signalling via edge `/rtc`, media 7881/tcp and 7882/udp; no recording |
+| `transcoder`                 | `services/media/transcoder`                                     | no                                                                                                  |
+| `hls-origin`                 | nginx                                                           | via edge `/hls`, `/vod`                                                                             |
+| `postgres`, `redis`, `minio` | official / community images                                     | no                                                                                                  |
 
 Everything browsers use is on **one origin** (e.g. `https://stream.example.com`), so the HttpOnly session cookie works for the web app, the API and the chat socket.
 
@@ -22,7 +23,7 @@ Everything browsers use is on **one origin** (e.g. `https://stream.example.com`)
 
 - A Linux server with Docker Engine + Compose v2 (4+ vCPU, 8 GB RAM recommended for a few concurrent multi-quality streams; see `docs/development/LOAD_TESTING.md` for sizing).
 - A domain name pointing (A/AAAA record) at the server.
-- Open ports: **80, 443** (HTTP/HTTPS), **1935/tcp** (RTMP, only if you allow OBS), **8189/udp and 8189/tcp** (WebRTC ICE for browser publishing).
+- Open ports: **80, 443** (HTTP/HTTPS), **1935/tcp** (RTMP, only if you allow OBS), **8189/udp and 8189/tcp** (WebRTC ICE for browser publishing), **7881/tcp and 7882/udp** (meeting rooms, LiveKit). Set `LIVEKIT_API_SECRET` (32+ characters) in `.env.production`.
 
 ## First deployment
 

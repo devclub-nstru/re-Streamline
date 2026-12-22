@@ -236,6 +236,59 @@ A left section nav (horizontal tabs on mobile) with six sections:
 
 The account preferences sync across devices. The channel page shows the display name, bio and links.
 
+### 16a. Meetings (`/meet`, `/meet/[code]`), private video calls
+
+Invite-only video rooms for hanging out with friends, separate from broadcasting
+([ADR-0014](../decisions/0014-private-meeting-rooms-livekit.md)). Real time (WebRTC through a
+LiveKit server), up to 20 people. **Nothing is recorded, transcribed or listed**, and chat is
+not saved.
+
+- **Sidebar → Meetings (`/meet`):**
+  - **Hero** with a picture of a call and **New meeting** ▾:
+    - **Start an instant meeting** ("<name>'s meeting", usual settings, join right away);
+    - **Create a meeting for later** (get the link now, join when you like);
+    - **Set up and start** (name, description, waiting room, everyone can present).
+  - **Join box:** a code (`abc-defg-hij`, dashes optional) or a pasted invite link, which becomes its code.
+  - **Share sheet** after "for later" and from every card: link with Copy, the code, Share… (system share), WhatsApp, Email, Copy invitation, Join now.
+  - **Happening now:** cards for live meetings you host and meetings you were let into ("Rejoin"). Each card shows:
+    - live/open status, locked and waiting-room flags, start time;
+    - avatars of who is in the call.
+    - Host menu: copy link, share, lock or unlock, waiting room on or off, end.
+  - **Recent meetings:** your meetings that ended in the last 30 days, with **Start again** (same name and settings).
+  - **How it works** (3 steps) and a privacy note. Up to 3 live meetings at once.
+- **Invite link (`/meet/<code>`):** signed-out visitors sign in or sign up first and come back
+  to the link (`?next=`).
+- **Before joining** (in the normal app layout, light or dark):
+  - Camera preview (mirrored), microphone and camera on/off (⌘D / ⌘E), and a setup check:
+    microphone, camera and speaker pickers with a working/off status, a microphone level bar, and
+    a speaker test sound (where the browser can pick a speaker). Try again after a device error.
+  - The meeting's title, host and description, and its settings (waiting room, presenting, locked).
+  - Who is in the call: avatars and names for the host and admitted people; others see only the count.
+  - **Join now** for the host and admitted people; **Ask to join** when there is a waiting room. The waiting screen can be cancelled.
+  - For the host, before joining:
+    - people asking to join (Admit / Deny / Admit all);
+    - the invite link and code with Copy and the share sheet;
+    - waiting room, lock and "everyone can present" switches;
+    - edit the name and description;
+    - end the meeting.
+- **In the call:**
+  - Grid that resizes with the number of people; a **spotlight** when someone presents (screen
+    large, cameras in a side strip); pin any tile; speaking outline; muted-microphone and host
+    markers.
+  - Microphone, camera (with device menus), screen share (with tab/system sound), reactions
+    (👍 👏 😂 ❤️ 🎉 😮, floating over the call), leave. Shortcuts: ⌘/Ctrl+D microphone, ⌘/Ctrl+E
+    camera.
+  - **People** panel: who is in the call, with camera/mic state; **Chat** panel with an unread
+    badge and a toast for new messages.
+  - Copy-invite button, elapsed time, a "you are the only one here" hint and a reconnecting
+    banner.
+- **Host controls:** admit or deny (toast with **Admit**, or the People panel; **Admit all**),
+  mute someone's microphone, remove someone (they cannot rejoin), **lock** the meeting, turn the
+  waiting room and guest screen sharing on or off during the call, **end the meeting for
+  everyone**.
+- **Afterwards:** "You left" (with **Rejoin**), "You were removed", "This meeting has ended". A
+  meeting ends when the host ends it, when everyone has left for 2 minutes, or after 24 hours.
+
 ### 17. Creator Studio dashboard (`/studio`)
 
 - **Broadcast status:** Offline, Starting or Live.
@@ -447,3 +500,4 @@ and read-only guest chat) has shipped and is described above. Still planned:
 - **Creator Studio:** camera and screen in one picture (overlay, layouts, scenes, "starting soon").
 - **Email:** optional product-news emails.
 - **Quality:** a full mobile, accessibility and QA pass.
+- **Meetings:** TURN relay for strict networks, optional end-to-end encryption, raise hand.
