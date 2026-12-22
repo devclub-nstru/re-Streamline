@@ -63,3 +63,31 @@ stay cheap.
   for "private" meaning unlisted to the owner, not DRM.
 - Recordings of private streams are already hidden by the API, and their paths use
   unguessable UUIDs, so they are left as they are.
+
+## Amendment (2026-12-22): per-broadcast folders, shorter links, signed replays
+
+The system audit found two gaps in this decision. Both are now closed.
+
+- **One live folder per channel.** The signature covered `<expires>/<username>` and the files of
+  every broadcast went to `/hls/<username>/`. A link obtained during a public broadcast therefore
+  also played a later **private** broadcast of the same channel until it expired (6–7 hours).
+  Signing "per stream" alone could not fix this, because all broadcasts shared one folder.
+  - Each broadcast now writes to its own folder, `<username>.<streamId>`. The transcoder resolves
+    the stream id through `GET /internal/media/live/:username` before a ladder starts.
+  - The signature covers `<expires>/<username>.<streamId>`.
+  - Ladder state in Redis carries the `streamId`, and the API ignores state from another
+    broadcast.
+- **Long-lived links.** Links now expire after 60–75 minutes (15-minute buckets, 5 buckets).
+  Players already fetch a new link on 403/410 (live), and the replay page now does the same,
+  continuing at the current position.
+- **Unsigned replays.** `/vod/<recordingId>/…` used to be proxied to storage without any check,
+  so hidden or private replays stayed playable by URL.
+  - Replays are now `/vod/<expires>/<sig>/<recordingId>/…`, signed over
+    `<expires>/vod/<recordingId>`. The `vod/` prefix keeps them apart from live signatures.
+  - The API only signs for viewers allowed to watch, and the unsigned route is gone.
+
+**Remaining limits:**
+
+- A link issued before a replay is hidden, or before a live broadcast switches to private, keeps
+  working until it expires (at most about 75 minutes).
+- Live thumbnail names are still per channel (`thumbnails/live-<username>-<hmac>.jpg`).

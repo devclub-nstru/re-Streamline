@@ -14,6 +14,54 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-22 — Private media links: signed replays, one live folder per broadcast, shorter links (audit S5, S6)
+
+- **Type:** Security / Streaming (API, transcoder, nginx origin, web)
+- **Status:** Implemented and tested end to end locally (nginx origin recreated, transcoder rebuilt); awaiting the user's review.
+- **S5 — replays were unauthenticated:**
+  - **Cause:** `/vod/<recordingId>/…` was proxied straight to object storage, so hidden or private replays stayed playable by anyone holding the URL.
+  - **Fix:**
+    - Replays are served only through `/vod/<expires>/<sig>/<recordingId>/…` (nginx `secure_link`, signature over `<expires>/vod/<recordingId>`), and the unsigned route is removed.
+    - `RecordingDTO.playbackUrl` is signed by `signedVodPath`, and the API only returns it to viewers allowed to watch.
+    - The replay page fetches a fresh link on 403/410 and continues at the same position.
+- **S6 — a live link worked for the channel's next (private) broadcast for 6–7 hours:**
+  - **Cause:** the signature covered the channel's folder (`/hls/<username>/`), which every broadcast shared.
+  - **Fix:**
+    - Each broadcast writes to its own folder, `<username>.<streamId>`. The transcoder resolves the stream id through the new `GET /internal/media/live/:username` (worker `resolveFolder`, backed off on failure).
+    - Old folders of the channel are removed when a new one is prepared and on cleanup.
+    - Signatures cover the per-broadcast folder.
+    - Ladder state carries `streamId`, and the API ignores state from another broadcast.
+    - Links are valid for 60–75 minutes (15-minute buckets), down from 6–7 hours.
+  - **Decision record:** ADR-0009 amended (`docs/decisions/0009-signed-live-playback.md`).
+- **Files:**
+  - API: `apps/api/src/lib/mediaSign.ts`, `apps/api/src/modules/{recordings/recordings.service,streams/streams.service,media/media.auth,media/ladder.state}.ts`, `apps/api/src/openapi.ts`
+  - API tests: `apps/api/tests/{media-sign,media,phase5}.test.ts`
+  - Transcoder: `services/media/transcoder/src/{index,worker}.ts`, `tests/worker.test.ts`
+  - Origin: `infrastructure/nginx/hls-origin.conf.template`
+  - Web: `apps/web/src/app/(platform)/(viewer)/vod/[id]/page.tsx`
+  - Docs: `docs/streaming/STREAMING.md`, `docs/architecture/{SYSTEM_FLOWS,SERVICES}.md`, `docs/decisions/0009-signed-live-playback.md`
+- **Validation:**
+  - **Tests:**
+    - API 180, including the rewritten link tests: per-stream folder, 60–75 min, another stream's signature differs, replay signature namespaced. Also new: a leftover ladder of another broadcast is ignored; the internal live lookup returns 401/200/404.
+    - Transcoder 31, including the folder being resolved before it is prepared and a failed lookup backing off without starting FFmpeg.
+    - Realtime 21, auth 13, web 12.
+  - **Checks:** typecheck, lint, build and format pass.
+  - **Real stream against nginx:**
+    - The live link used folder `<user>.<streamId>` and returned 200.
+    - A tampered signature got 403, an expired link (valid signature, past time) 410, the old channel-folder format 404, and this stream's signature on another folder 403.
+    - The viewer played at 720p.
+  - **Replay:**
+    - The signed master, playlist and segment returned 200.
+    - The old unsigned URL got 404, a tampered link 403, an expired one 410, and a live-style signature on a replay path 403.
+    - The replay page played at 720p.
+  - **Through the Caddy LAN edge:** the signed replay master, playlist and segment returned 200, and a tampered link 403.
+  - The test account and its recording (25 objects) were deleted.
+- **Known limitations:**
+  - Links issued before a replay is hidden, or before a live broadcast turns private, keep working until they expire (at most about 75 minutes).
+  - Live thumbnail names are still per channel.
+  - Expired-link refresh on the replay page was not exercised end to end; it would need an hour-long session.
+- **Deploy:** recreate `hls-origin` and rebuild the transcoder at the same time as deploying the API. A new transcoder with the old origin, or the reverse, breaks live and replay links.
+
 ### 2026-12-22 — Live HLS continuity: a creator reconnect no longer wipes the live folder (audit S4)
 
 - **Type:** Bug fix / Streaming (transcoder)

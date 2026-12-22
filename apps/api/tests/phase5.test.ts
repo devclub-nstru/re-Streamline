@@ -6,6 +6,7 @@ import { NOTIFICATIONS_CHANNEL, type NotificationPushEvent } from '@streamline/t
 import { prisma } from '@streamline/database';
 import { createApp } from '../src/app.js';
 import { config } from '../src/config/env.js';
+import { signedVodPath } from '../src/lib/mediaSign.js';
 import { closeRedis, waitForRedis } from '../src/lib/redis.js';
 import { syncStreams } from '../src/modules/media/media.sync.js';
 import { recordHeartbeat } from '../src/modules/viewers/viewers.service.js';
@@ -198,7 +199,7 @@ describe('Phase 5: recordings, analytics, notifications', () => {
       assert.equal(done.body.data.recording.status, 'READY');
       assert.equal(
         done.body.data.recording.playbackUrl,
-        `${config.media.hlsOriginUrl}/vod/${recordingId}/master.m3u8`
+        `${config.media.hlsOriginUrl}${signedVodPath(recordingId)}/master.m3u8`
       );
       const n = await creator.agent.get('/notifications');
       assert.ok(

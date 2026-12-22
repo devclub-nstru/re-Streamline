@@ -1894,6 +1894,18 @@ const paths: Record<string, Record<string, Op>> = {
       responses: { '200': { description: 'Allowed' }, '401': { description: 'Denied' } }
     })
   },
+  '/internal/media/live/{username}': {
+    get: op({
+      summary:
+        "Transcoder: the channel's broadcasting stream (its live folder is <username>.<streamId>)",
+      tags: ['Internal'],
+      parameters: [username, query('secret', str())],
+      responses: {
+        '200': ok(obj({ streamId: uuid })),
+        '404': { description: 'No stream is broadcasting' }
+      }
+    })
+  },
   '/internal/media/recordings/start': {
     post: op({
       summary: 'Transcoder: recording id for the current broadcast',

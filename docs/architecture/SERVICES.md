@@ -90,14 +90,14 @@ Postgres, Redis, MinIO, the API and the rest stay on the private Docker network.
 
 ### Production: edge routes (`infrastructure/caddy/Caddyfile`)
 
-| Path                                        | Goes to                                       |
-| ------------------------------------------- | --------------------------------------------- |
-| `/api/*`                                    | api:4000 (`/internal/*` returns 404 publicly) |
-| `/socket.io/*`                              | realtime:4002                                 |
-| `/hls/*`, `/img/*`, `/vod/<id>/*.m3u8\|.ts` | hls-origin:80                                 |
-| `/live/<name>/whip`                         | mediamtx:8889                                 |
-| `/live/*`                                   | mediamtx:8888                                 |
-| everything else                             | web:3000                                      |
+| Path                                                               | Goes to                                       |
+| ------------------------------------------------------------------ | --------------------------------------------- |
+| `/api/*`                                                           | api:4000 (`/internal/*` returns 404 publicly) |
+| `/socket.io/*`                                                     | realtime:4002                                 |
+| `/hls/*`, `/img/*`, signed `/vod/<expires>/<sig>/<id>/*.m3u8\|.ts` | hls-origin:80                                 |
+| `/live/<name>/whip`                                                | mediamtx:8889                                 |
+| `/live/*`                                                          | mediamtx:8888                                 |
+| everything else                                                    | web:3000                                      |
 
 ## Volumes
 

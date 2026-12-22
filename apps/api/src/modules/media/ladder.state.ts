@@ -3,6 +3,8 @@ import { getRedis, redisReady } from '../../lib/redis.js';
 /** Published by the transcoder worker (services/media/transcoder) while a ladder is healthy. */
 export interface LadderState {
   renditions: { name: string; height: number }[];
+  /** Stream the ladder belongs to (its live folder is `<username>.<streamId>`). */
+  streamId?: string;
   startedAt: string;
 }
 
