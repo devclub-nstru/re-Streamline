@@ -29,7 +29,7 @@ export interface RecorderApi {
  * lines for the final master playlist, and the byte count.
  */
 export interface SavedRecording {
-  renditions: Record<string, { entries: SegmentEntry[]; nextSeq: number }>;
+  renditions: Record<string, { entries: SegmentEntry[]; nextSeq: number; lastIndex?: number }>;
   variants: Record<string, string>;
   bytes: number;
 }
@@ -59,7 +59,19 @@ interface RenditionState {
   seen: Set<string>;
   nextSeq: number;
   pendingDiscontinuity: boolean;
+  /**
+   * Highest live segment number (`seg_<n>.ts`) already handled. A continued FFmpeg run keeps
+   * numbering and leaves earlier segments in the playlist, so they must not be uploaded again.
+   * Reset to -1 when a run starts with an empty folder (numbering restarts at 0).
+   */
+  lastIndex: number;
 }
+
+/** Number in a live segment name (`seg_00042.ts` -> 42), or null. */
+export const segmentIndex = (file: string): number | null => {
+  const m = /(\d+)\.ts$/.exec(file);
+  return m ? Number(m[1]) : null;
+};
 
 interface RecordingState {
   recordingId: string;
@@ -175,7 +187,16 @@ export class Recorder {
    * Called on every reconcile tick for each running ladder. `epoch` identifies the FFmpeg
    * process; a new epoch (restart after reconnect) inserts a discontinuity.
    */
-  async capture(username: string, renditions: string[], epoch: number): Promise<void> {
+  /**
+   * @param fresh the FFmpeg run started with an empty live folder (default). False when it
+   *   continued the existing playlists (see worker canResume).
+   */
+  async capture(
+    username: string,
+    renditions: string[],
+    epoch: number,
+    fresh = true
+  ): Promise<void> {
     let state = this.states.get(username);
     if (!state || state.epoch !== epoch) {
       const recordingId = await this.deps.api.start(username);
@@ -208,11 +229,30 @@ export class Recorder {
               entries: r.entries,
               seen: new Set(),
               nextSeq: r.nextSeq,
-              pendingDiscontinuity: r.entries.length > 0
+              pendingDiscontinuity: r.entries.length > 0,
+              lastIndex: fresh ? -1 : (r.lastIndex ?? -1)
             });
           }
           state.variants = new Map(Object.entries(saved.variants));
           state.bytes = saved.bytes;
+        } else if (!fresh) {
+          // A new broadcast that inherited a kept live folder: whatever is already in it
+          // belongs to before this recording started.
+          for (const name of renditions) {
+            const text = await this.deps.readPlaylist(username, name);
+            const indexes = text
+              ? parseMediaPlaylist(text)
+                  .map((e) => segmentIndex(e.file))
+                  .filter((n): n is number => n !== null)
+              : [];
+            state.renditions.set(name, {
+              entries: [],
+              seen: new Set(),
+              nextSeq: 0,
+              pendingDiscontinuity: false,
+              lastIndex: indexes.length ? Math.max(...indexes) : -1
+            });
+          }
         }
         this.states.set(username, state);
         this.log(
@@ -224,7 +264,11 @@ export class Recorder {
         state.epoch = epoch;
         state.masterUploaded = false; // the new run may have a different set of rungs
         for (const r of state.renditions.values()) {
-          r.seen.clear();
+          if (fresh) {
+            // The folder was wiped and numbering restarts: forget what was handled.
+            r.seen.clear();
+            r.lastIndex = -1;
+          }
           r.pendingDiscontinuity = r.entries.length > 0;
         }
       }
@@ -234,13 +278,20 @@ export class Recorder {
     for (const name of renditions) {
       let r = state.renditions.get(name);
       if (!r) {
-        r = { entries: [], seen: new Set(), nextSeq: 0, pendingDiscontinuity: false };
+        r = {
+          entries: [],
+          seen: new Set(),
+          nextSeq: 0,
+          pendingDiscontinuity: false,
+          lastIndex: -1
+        };
         state.renditions.set(name, r);
       }
       const text = await this.deps.readPlaylist(username, name);
       if (!text) continue;
       for (const { duration, file } of parseMediaPlaylist(text)) {
-        if (r.seen.has(file)) continue;
+        const index = segmentIndex(file);
+        if (r.seen.has(file) || (index !== null && index <= r.lastIndex)) continue;
         let data: Uint8Array;
         try {
           data = await this.deps.readSegment(username, name, file);
@@ -257,6 +308,7 @@ export class Recorder {
         r.pendingDiscontinuity = false;
         r.nextSeq += 1;
         r.seen.add(file);
+        if (index !== null) r.lastIndex = Math.max(r.lastIndex, index);
         state.bytes += data.byteLength;
         changed = true;
       }
@@ -351,7 +403,10 @@ export class Recorder {
     if (!this.deps.store) return;
     const saved: SavedRecording = {
       renditions: Object.fromEntries(
-        [...state.renditions].map(([n, r]) => [n, { entries: r.entries, nextSeq: r.nextSeq }])
+        [...state.renditions].map(([n, r]) => [
+          n,
+          { entries: r.entries, nextSeq: r.nextSeq, lastIndex: r.lastIndex }
+        ])
       ),
       variants: Object.fromEntries(state.variants),
       bytes: state.bytes

@@ -51,6 +51,11 @@ export interface LadderArgsOptions {
   playlistSize: number;
   /** Probed source frame rate; see outputFrameRate. */
   sourceFps?: number | null;
+  /**
+   * Continue the existing playlists (an FFmpeg restart within the same broadcast): segment
+   * numbering carries on and a discontinuity marks the join, so viewers keep the rewind window.
+   */
+  append?: boolean;
 }
 
 /** Builds the FFmpeg arguments that turn one live input into a multi-rendition HLS ladder. */
@@ -126,7 +131,9 @@ export function buildFfmpegArgs(o: LadderArgsOptions): string[] {
     '-hls_list_size',
     String(o.playlistSize),
     '-hls_flags',
-    'delete_segments+independent_segments+temp_file',
+    // omit_endlist: a live playlist must never say "ended", or players stop during a restart
+    // (replays get their own ENDLIST from the recorder).
+    `delete_segments+independent_segments+temp_file+omit_endlist${o.append ? '+append_list+discont_start' : ''}`,
     '-hls_segment_type',
     'mpegts',
     '-hls_segment_filename',

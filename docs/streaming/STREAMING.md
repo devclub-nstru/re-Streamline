@@ -126,12 +126,21 @@ process per live stream.
 Handled today:
 
 - creator disconnect and reconnect (15 s grace, reconnecting notice for viewers)
-- FFmpeg restarts after a reconnect; replays keep the footage from every run
+- FFmpeg restarts after a reconnect **continue the live folder**. When its playlists were written
+  in the last 30 s and the renditions are unchanged, FFmpeg appends (`append_list` +
+  `discont_start`): numbering carries on, a discontinuity marks the join, and viewers keep the
+  rewind window. Live playlists never carry `ENDLIST` (`omit_endlist`).
+- Replays keep the footage from every run without duplicates. The recorder remembers the highest
+  live segment number it uploaded (saved in Redis with the recording's progress), and a new
+  recording that inherits a kept folder skips what was already there.
+- a transcoder restart mid-broadcast resumes the recording instead of overwriting it
 - a stream that never receives video (returns to OFFLINE)
 - stale state after crashes (periodic reconciliation)
 
 Known limitations:
 
-- each reconnect restarts FFmpeg, leaving a gap of about 15–20 s
+- each reconnect still leaves a gap of about 15–20 s, the time the creator is actually gone
+- a reconnect with a different source resolution (a different rendition set) starts a fresh
+  live folder, so the rewind window resets in that case
 - the rung set follows the current source height, so a replay whose source switched resolution
   may lose its top rung

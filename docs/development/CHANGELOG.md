@@ -14,6 +14,48 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-22 — Live HLS continuity: a creator reconnect no longer wipes the live folder (audit S4)
+
+- **Type:** Bug fix / Streaming (transcoder)
+- **Status:** Implemented and tested locally, including a real reconnect; awaiting the user's review.
+- **Cause:**
+  - On every FFmpeg restart (a creator reconnect, or an FFmpeg crash), the worker's `prepareDir` ran `rm -rf` on the stream's live HLS folder.
+  - Viewers lost the rewind (DVR) window, and their playlists restarted at `seg_00000` mid-stream.
+  - A stopping FFmpeg also wrote `#EXT-X-ENDLIST`, telling players the stream was over.
+- **Fix:**
+  - `services/media/transcoder/src/worker.ts`: a new optional `canResume(username, renditions)`. A run that can resume keeps the folder (`prepareDir(username, keep)`), FFmpeg appends, the log says `resumed`, and the recorder is told the run is not fresh (`onRunning(…, fresh)`).
+  - `src/index.ts`: `canResume` is true when the master lists exactly the same renditions and the newest rendition playlist was written in the last 30 s (`RESUME_WINDOW_MS`; the API ends a broadcast after a 15 s disconnect).
+  - `src/ladder.ts`:
+    - Live playlists always use `omit_endlist`.
+    - Resumed runs add `append_list+discont_start`, which continues the numbering with a discontinuity at the join. This was verified first with FFmpeg 9.1 in the container on a two-rendition ladder.
+  - `src/recorder.ts`:
+    - Tracks the highest live segment number uploaded per rendition (`lastIndex`, saved with the batch 1 Redis state), so a continued playlist's older segments are not uploaded twice.
+    - Fresh runs reset it.
+    - A brand-new recording that inherits a kept folder marks the existing segments as handled, so the previous broadcast's tail is not pulled in.
+- **Files:**
+  - `services/media/transcoder/src/{worker,index,ladder,recorder}.ts`
+  - `services/media/transcoder/tests/{worker,ladder,recorder}.test.ts`
+  - `docs/streaming/STREAMING.md`
+- **Validation:**
+  - **New tests (5):**
+    - Ladder: `omit_endlist` always, `append_list`/`discont_start` only when resuming.
+    - Worker: keeps the folder, appends and reports `fresh: false` when `canResume` is true; wipes otherwise.
+    - Recorder:
+      - A continued run uploads only its new segments, with 1 discontinuity and a 10 s replay.
+      - A restarted transcoder continuing a kept folder uploads nothing twice.
+      - A new recording inheriting a folder skips the old segments.
+  - **Suites:** transcoder 30, API 177, realtime 21. Typecheck, lint and Prettier pass.
+  - **Real reconnect** (fake camera, transcoder image rebuilt; publisher kicked through the MediaMTX API after about 25 s, with a viewer watching):
+    - The transcoder logged `ffmpeg exited` and then `resumed 720p/480p/360p`.
+    - The live 480p playlist kept `seg_00000` and continued `seg_00014`, `…15`, `…16` with discontinuities and no ENDLIST.
+    - The viewer showed "reconnecting", then resumed at 720p (currentTime 19.3 s before the drop, 23.2 s after).
+    - The replay: 17 segments per rendition (`000000`–`000016`), exactly 1 discontinuity, 33.15 s, the same 17 segments as the live playlist, so no duplicates.
+  - The test account and its recording (55 objects) were deleted.
+- **Known limitations:**
+  - A reconnect with a different source resolution (a different rendition set) still starts a fresh folder, so the rewind window resets.
+  - The gap while the creator is actually disconnected (about 15–20 s) remains.
+  - A resumed playlist also carries a discontinuity tag before its first segment (FFmpeg behaviour); players accept it.
+
 ### 2026-12-22 — Critical fixes, batch 2: audio-only streams and two publishers fighting
 
 - **Type:** Bug fix / Streaming (API, web, database, auth package)

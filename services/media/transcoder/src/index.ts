@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Redis } from 'ioredis';
 import { config } from './config.ts';
 import { buildFfmpegArgs, countSegments, type Rendition } from './ladder.ts';
 import { probeSource } from './probe.ts';
 import { createWorker, type RunningProcess } from './worker.ts';
-import { Recorder, type SavedRecording } from './recorder.ts';
+import { Recorder, parseMasterVariants, type SavedRecording } from './recorder.ts';
 import { createStorage } from './storage.ts';
 import { ThumbnailMaker } from './thumbnails.ts';
 
@@ -17,6 +17,11 @@ const stateKey = (username: string) => `ladder:${username}`;
 const recordingKey = (id: string) => `recording:${id}`;
 /** Kept well past the longest broadcast; removed as soon as a recording is finalised. */
 const RECORDING_STATE_TTL_S = 3 * 24 * 3600;
+/**
+ * A live folder whose playlists were written this recently belongs to the same broadcast
+ * (the API ends a broadcast after a 15 s disconnect), so an FFmpeg restart continues it.
+ */
+const RESUME_WINDOW_MS = 30_000;
 
 const redis = new Redis(config.redisUrl, { maxRetriesPerRequest: 1 });
 redis.on('error', (err) => log(`[redis] ${err.message}`));
@@ -25,7 +30,8 @@ function spawnLadder(
   username: string,
   renditions: Rendition[],
   hasAudio: boolean,
-  sourceFps?: number | null
+  sourceFps?: number | null,
+  append?: boolean
 ): RunningProcess {
   const args = buildFfmpegArgs({
     input: inputFor(username),
@@ -34,7 +40,8 @@ function spawnLadder(
     hasAudio,
     segmentSeconds: config.segmentSeconds,
     playlistSize: config.playlistSize,
-    sourceFps
+    sourceFps,
+    append
   });
   const child = spawn(config.ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   child.stderr.on('data', (chunk: Buffer) => {
@@ -142,8 +149,27 @@ const worker = createWorker({
   probe: (username) => probeSource(config.ffprobePath, inputFor(username)),
   spawnLadder,
   isPlayable,
-  prepareDir: async (username) => {
-    await rm(dirFor(username), { recursive: true, force: true });
+  canResume: async (username, renditions) => {
+    const master = await readFile(path.join(dirFor(username), 'master.m3u8'), 'utf8');
+    const names = [...parseMasterVariants(master).keys()].sort().join(',');
+    if (
+      names !==
+      renditions
+        .map((r) => r.name)
+        .sort()
+        .join(',')
+    )
+      return false;
+    // FFmpeg rewrites each rendition playlist with every segment: fresh = same broadcast.
+    const times = await Promise.all(
+      renditions.map(
+        async (r) => (await stat(path.join(dirFor(username), r.name, 'index.m3u8'))).mtimeMs
+      )
+    );
+    return Date.now() - Math.max(...times) <= RESUME_WINDOW_MS;
+  },
+  prepareDir: async (username, keep) => {
+    if (!keep) await rm(dirFor(username), { recursive: true, force: true });
     await mkdir(dirFor(username), { recursive: true });
   },
   removeDir: (username) => rm(dirFor(username), { recursive: true, force: true }),
@@ -157,12 +183,13 @@ const worker = createWorker({
   log,
   ...(config.recordingEnabled
     ? {
-        onRunning: (username, renditions, epoch) => {
+        onRunning: (username, renditions, epoch, fresh) => {
           liveLadders.set(username, { rendition: renditions.at(-1)!.name, seen: Date.now() });
           return recorder.capture(
             username,
             renditions.map((r) => r.name),
-            epoch
+            epoch,
+            fresh
           );
         },
         onSweep: (running) => recorder.sweep(running)

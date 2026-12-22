@@ -2,7 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorker, type LadderState, type RunningProcess } from '../src/worker.ts';
 
-function harness(opts: { maxJobs?: number; height?: number; probeFails?: boolean } = {}) {
+function harness(
+  opts: { maxJobs?: number; height?: number; probeFails?: boolean; resume?: boolean } = {}
+) {
   let clock = 0;
   let paths: { name: string; ready: boolean }[] = [];
   const spawned: {
@@ -10,7 +12,10 @@ function harness(opts: { maxJobs?: number; height?: number; probeFails?: boolean
     renditions: string[];
     exit: (code: number) => void;
     stopped: boolean;
+    append: boolean;
   }[] = [];
+  const prepared: { username: string; keep: boolean }[] = [];
+  const running: { username: string; fresh: boolean }[] = [];
   const states = new Map<string, LadderState>();
   const playable = new Set<string>();
   const removed: string[] = [];
@@ -21,16 +26,24 @@ function harness(opts: { maxJobs?: number; height?: number; probeFails?: boolean
       if (opts.probeFails) throw new Error('probe failed');
       return { height: opts.height ?? 720, hasVideo: true, hasAudio: true, frameRate: 30 };
     },
-    spawnLadder: (username, renditions) => {
+    spawnLadder: (username, renditions, _audio, _fps, append) => {
       let exit!: (code: number) => void;
       const exited = new Promise<number | null>((r) => (exit = r));
-      const entry = { username, renditions: renditions.map((r) => r.name), exit, stopped: false };
+      const entry = {
+        username,
+        renditions: renditions.map((r) => r.name),
+        exit,
+        stopped: false,
+        append: !!append
+      };
       spawned.push(entry);
       const proc: RunningProcess = { exited, stop: () => (entry.stopped = true) };
       return proc;
     },
     isPlayable: async (u) => playable.has(u),
-    prepareDir: async () => undefined,
+    prepareDir: async (u, keep) => void prepared.push({ username: u, keep: !!keep }),
+    ...(opts.resume === undefined ? {} : { canResume: async () => opts.resume! }),
+    onRunning: async (u, _r, _e, fresh) => void running.push({ username: u, fresh }),
     removeDir: async (u) => void removed.push(u),
     publishState: async (u, s) => void states.set(u, s),
     clearState: async (u) => void states.delete(u),
@@ -51,6 +64,8 @@ function harness(opts: { maxJobs?: number; height?: number; probeFails?: boolean
     states,
     playable,
     removed,
+    prepared,
+    running,
     setPaths: (p: typeof paths) => (paths = p),
     advance: (ms: number) => (clock += ms)
   };
@@ -164,5 +179,23 @@ describe('transcoder worker', () => {
     await h.tick();
     assert.equal(h.spawned.length, 0);
     assert.equal(h.worker.snapshot().length, 0);
+  });
+
+  it('continues the live folder when the same broadcast restarts, and wipes it otherwise', async () => {
+    const kept = harness({ resume: true });
+    kept.setPaths([live('ana')]);
+    await kept.tick();
+    assert.deepEqual(kept.prepared, [{ username: 'ana', keep: true }]);
+    assert.equal(kept.spawned[0].append, true);
+    await kept.tick(); // running: the recorder is told the run is a continuation
+    assert.equal(kept.running.at(-1)?.fresh, false);
+
+    const wiped = harness({ resume: false });
+    wiped.setPaths([live('ben')]);
+    await wiped.tick();
+    assert.deepEqual(wiped.prepared, [{ username: 'ben', keep: false }]);
+    assert.equal(wiped.spawned[0].append, false);
+    await wiped.tick();
+    assert.equal(wiped.running.at(-1)?.fresh, true);
   });
 });
