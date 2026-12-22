@@ -76,6 +76,16 @@ async function configureVideoSender(sender: RTCRtpSender): Promise<void> {
   }
 }
 
+/** True for a track from getDisplayMedia (a shared screen, window or tab). */
+export function isDisplayTrack(track: MediaStreamTrack): boolean {
+  return typeof (track.getSettings() as { displaySurface?: string }).displaySurface === 'string';
+}
+
+/** The sender for one kind of media, found through its transceiver (its track may be null). */
+function senderFor(pc: RTCPeerConnection, kind: 'audio' | 'video'): RTCRtpSender | null {
+  return pc.getTransceivers().find((t) => t.receiver.track.kind === kind)?.sender ?? null;
+}
+
 export class WhipPublisher {
   private pc: RTCPeerConnection | null = null;
   private resourceUrl: string | null = null;
@@ -147,28 +157,44 @@ export class WhipPublisher {
     const location = res.headers.get('Location');
     this.resourceUrl = location ? new URL(location, whipUrl).toString() : null;
     await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
-    this.startWatchdog(pc, stream);
+    this.startWatchdog(pc);
+  }
+
+  /**
+   * Swaps the track being sent (camera <-> screen, mic <-> mic + screen audio) without a new
+   * connection: WHIP has no renegotiation, and replaceTrack needs none. Does nothing while not
+   * connected; the next start() sends whatever the caller passes then.
+   */
+  async replaceTrack(track: MediaStreamTrack): Promise<void> {
+    const pc = this.pc;
+    if (!pc) return;
+    const sender = senderFor(pc, track.kind === 'audio' ? 'audio' : 'video');
+    if (sender && sender.track !== track) await sender.replaceTrack(track);
   }
 
   /**
    * Watches that the browser keeps encoding video while connected. If the camera or the
    * encoder stalls (no new frames for VIDEO_STALL_MS), the media server would receive no
    * video and viewers would see nothing, so report `failed` and let the caller reconnect.
-   * A camera the creator switched off (track disabled) is not a stall.
+   * A camera the creator switched off (track disabled) is not a stall, and neither is a screen
+   * share: browsers only produce frames when the shared screen changes, so a still slide can
+   * encode no frames for a long time.
    */
-  private startWatchdog(pc: RTCPeerConnection, stream: MediaStream): void {
+  private startWatchdog(pc: RTCPeerConnection): void {
     this.stopWatchdog();
     let lastFrames = -1;
     let lastProgress = Date.now();
     this.watchdog = setInterval(() => {
       void (async () => {
         if (this.pc !== pc) return this.stopWatchdog();
-        const video = stream.getVideoTracks()[0];
+        // The track being sent now, which may have been swapped since start().
+        const video = senderFor(pc, 'video')?.track;
         if (
           pc.connectionState !== 'connected' ||
           !video ||
           !video.enabled ||
-          video.readyState !== 'live'
+          video.readyState !== 'live' ||
+          isDisplayTrack(video)
         ) {
           lastProgress = Date.now();
           return;

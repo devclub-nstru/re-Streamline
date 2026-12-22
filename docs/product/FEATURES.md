@@ -258,6 +258,9 @@ The account preferences sync across devices. The channel page shows the display 
 - **Source switch:** **Browser camera** or **OBS / encoder**.
 - **Browser camera mode**
   - Camera preview, **Enable camera** button, **mic mute** and **camera on/off** toggles.
+  - **Share screen** (desktop browsers; the button is hidden where `getDisplayMedia` is missing, such as phones): the shared screen, window or tab goes to viewers, before or during the broadcast, without reconnecting.
+    - In Chrome and Edge, viewers see the screen with the camera in the bottom-right corner, and it keeps going while the creator uses other apps or tabs (the camera hides when turned off). In Safari and Firefox, the screen replaces the camera and the camera shows only in a local "Only you see this" preview.
+    - Tab or system sound (Chrome and Edge) is mixed with the mic. The camera returns full-frame when sharing stops, including from the browser's own Stop sharing bar. Moving or resizing the camera, layouts and scenes are not built yet.
   - **Connection status:** Not connected, Connecting, Connected, Connection failed,
     Disconnected.
   - **Reconnect camera** if the connection drops.
@@ -441,6 +444,6 @@ and read-only guest chat) has shipped and is described above. Still planned:
 - **Accounts:** two-factor authentication.
 - **Browsing:** redesigned Explore/Browse pages.
 - **Replays:** comments, clips, chapters, and seek-bar preview thumbnails.
-- **Creator Studio:** screen sharing (`getDisplayMedia`) as a broadcast source.
+- **Creator Studio:** camera and screen in one picture (overlay, layouts, scenes, "starting soon").
 - **Email:** optional product-news emails.
 - **Quality:** a full mobile, accessibility and QA pass.

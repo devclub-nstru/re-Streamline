@@ -14,6 +14,90 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-22 — Studio: camera stays on screen for viewers while sharing, also with the tab in the background
+
+- **Type:** Bug fix / Feature (web)
+- **Status:**
+  - Implemented and tested end to end in real Chrome with fake devices, including 5½ minutes with the Studio tab hidden.
+  - Branch `feat/studio-screen-share`, not committed. Follows the entry below.
+- **Problem reported:**
+  - While sharing the whole screen, viewers saw the camera only while the creator was on the Studio page. What they had seen was the local "Only you see this" thumbnail captured inside the screen; the broadcast itself carried the screen alone.
+  - Also open from the entry below: possible HLS stalls on still slides, and one `corrupt decoded frame` at the switch.
+- **Changes made in this task:**
+  - New `apps/web/src/lib/compositor.ts` (`ScreenCompositor`, `canComposite`, layout helpers). It composes the screen (fit, never stretched) plus a rounded 16:9 camera box in the bottom-right into one 1280×720, 30 fps track.
+    - Built to keep running in hidden tabs, as call apps do: no `<canvas>` in the page, no `requestAnimationFrame`, no `captureStream`.
+    - `MediaStreamTrackProcessor` reads frames from clones of the camera and screen tracks.
+    - A Web Worker timer is the clock (worker timers are not throttled in background tabs).
+    - Frames are drawn on an `OffscreenCanvas` and written to a `MediaStreamTrackGenerator`.
+    - A turned-off camera disappears from the picture instead of showing a black box.
+    - Chromium only. Other browsers keep the previous behaviour (screen only, local camera thumbnail), and the note under the preview says so.
+  - `apps/web/src/app/(platform)/studio/[id]/page.tsx`:
+    - When `canComposite()`, sharing sends the composed track (`replaceTrack`, no reconnect), and the preview shows exactly what viewers get.
+    - Stop sharing swaps the camera back before stopping the compositor.
+  - New `apps/web/tests/compositor.test.ts` (layout maths and feature check).
+  - `docs/product/FEATURES.md` updated.
+  - No ADR: client-side only, no new service or dependency (ADR-0001's browser Studio).
+- **Validation:**
+  - `pnpm test` in apps/web: 17 passed, 0 failed (one expected value in the new test was wrong at first, 158 vs 159 px, and was corrected). `pnpm typecheck`, `pnpm lint` and prettier pass.
+  - End to end, twice. Headful Chrome 1280×720 fake camera published with the bundled `whip.ts` and `compositor.ts` to MediaMTX through the local API (load-test account, removed afterwards). The "screen" was a 1440×900 canvas drawn once: a still slide, whose track produces almost no frames. A second tab was then brought to the front (`visibilityState` = `hidden`).
+    - Sent video, sampled from `getStats`:
+      - camera only: 17–20 fps;
+      - composed and visible: 29–30 fps;
+      - composed and hidden, every 30 s for 60 s (run 1) and 330 s (run 2, past Chrome's 5-minute intensive-throttling point): 30.3 fps every time, 1280×720;
+      - visible again: 30.3 fps.
+    - One connection throughout (`connecting`, `connected`), 0 stall callbacks.
+    - Transcoder: no `corrupt decoded frame` or other errors in either run.
+    - Run 1 recording: 53 segments of 2.000 s, no discontinuities. A frame from about 60 s in (tab hidden) shows the slide letterboxed with the moving camera in the bottom-right corner (checked by eye).
+- **Known limitations / not tested:**
+  - Confirmed working by the creator in a real browser with a real screen share and camera (2026-12-22, manual check, no numbers recorded). Not tested in Safari or Firefox (fallback path).
+  - The camera box has a fixed position and size; drag, resize, crop and layouts are the next step.
+  - Output is capped at 1280×720 (the ladder's top rung), so text from a 1080p or larger screen is downscaled for viewers. The transcoder keeps the frame rate it probed at the start (the fake camera's 20 fps in the test), so 30 fps composed video can be reduced to that.
+  - If the creator shares the whole screen while the Studio tab is visible, the preview appears inside itself (a mirror effect), as in other studio tools.
+
+### 2026-12-22 — Studio: share your screen (with mic and tab sound); transcoder keeps the picture's shape
+
+- **Type:** Feature (web) / Bug fix (transcoder)
+- **Status:**
+  - Implemented and tested through the real pipeline with an automated browser. The switch itself was simulated: Chrome automation on this Mac refuses `getDisplayMedia` with `NotReadableError`, so the Share screen button has not been clicked by a person yet.
+  - Branch `feat/studio-screen-share`, not committed.
+  - The `streamline-transcoder` dev image was rebuilt so the ladder change is running.
+- **Step 1 of the Studio plan.** Camera and screen together (canvas compositor, layouts, scenes, starting-soon) is the next step. Research notes:
+  - Twitch's browser beta (Dec 2026) is camera + mic + screen share only.
+  - Google Meet-style apps keep working in background tabs because WebRTC encodes outside JavaScript timers. So this step sends the screen track directly, with no canvas, and a hidden Studio tab cannot freeze the video.
+- **Changes made in this task:**
+  - `apps/web/src/lib/whip.ts`:
+    - `WhipPublisher.replaceTrack()` swaps the audio or video being sent with `RTCRtpSender.replaceTrack`, which needs no renegotiation (WHIP has none).
+    - New `isDisplayTrack()` helper.
+    - The video-stall watchdog now checks the track actually being sent (it used to check the original camera track), and ignores screen tracks: browsers only produce frames when a shared screen changes, so a still slide would have triggered reconnect loops.
+  - `apps/web/src/app/(platform)/studio/[id]/page.tsx`:
+    - **Share screen** toggle in the preview bar, hidden without `getDisplayMedia`. Capture is capped at 1920×1080 and 30 fps, with `contentHint = 'detail'`. Chrome/Edge options: `selfBrowserSurface: 'exclude'`, `surfaceSwitching: 'include'`, `systemAudio: 'include'`.
+    - The screen replaces the camera while live, or before going live. Reconnects send the current source.
+    - Tab/system sound is mixed with the mic in an `AudioContext` (created inside the click).
+    - The browser's Stop sharing bar, switching to OBS mode, and leaving the page all end sharing cleanly; the camera is swapped back before the screen track stops.
+    - Preview shows the screen unmirrored with `object-fit: contain`, a camera thumbnail ("Only you see this"), and a note that viewers see the screen.
+  - `apps/web/src/components/app/Icon.tsx`: `screen` and `screenOff` icons. `apps/web/src/styles/app.css`: share styles.
+  - `services/media/transcoder/src/ladder.ts`:
+    - Each rung is now a fixed 16:9 frame (`fitFilter`: scale to fit, pad, `setsar=1`; `rungWidth` gives 1280/854/640).
+    - Before this, a mid-stream size change (camera 1280×720 → screen 1440×900) was **stretched** to the first size, because x264 cannot change resolution. Measured: all segments 1280×720 with the picture squeezed.
+    - Side effect: non-16:9 sources (4:3 or portrait cameras, OBS canvases) now get black bars instead of a narrower video.
+  - Tests: `services/media/transcoder/tests/ladder.test.ts` (filter and widths).
+  - Docs: `docs/product/FEATURES.md`, `docs/development/ROADMAP.md`. No ADR: this implements ADR-0001's planned `getDisplayMedia` source. The ladder framing change refines ADR-0004 without a new component.
+- **Validation:**
+  - Transcoder `npm test`: 32 passed, 0 failed. Typecheck and lint pass. Web `pnpm typecheck` and `pnpm lint` pass.
+  - FFmpeg 9.1 with a file that switches 1280×720 → 1440×900:
+    - Old ladder: every segment 1280×720 with the 16:10 picture stretched.
+    - New ladder: camera segments fill the frame. Screen segments `cropdetect` 1152×720 at x=64 (bars), 768×480 for 480p. Exit 0, 6/6 segments per rung.
+  - End to end, run twice. Headless Chrome with a fake camera published through the bundled `whip.ts` to MediaMTX via the local API (load-test account, removed afterwards). After 25 s, `replaceTrack` swapped to a 1440×900 canvas plus a mic+oscillator mix; 30 s later it swapped back.
+    - Publisher: one connection (`connecting`, `connected`), 0 stall callbacks. Frames encoded rose throughout; frame size 1280×720 → 1440×900 → 1280×720.
+    - Transcoder: one FFmpeg process the whole time (no restart at either switch).
+    - Recording: 34 segments of 2.000 s, no discontinuities. With the rebuilt image, the screen part is letterboxed (frame checked by eye).
+- **Known limitations / not tested:**
+  - Not tested with a real Share screen click, in Safari or Firefox, or for long sessions with the Studio tab in the background.
+  - Frames from a still screen: unmeasured, because automation could not capture a screen. If a browser sends no frames for longer than a segment, HLS could stall even though the watchdog no longer reconnects.
+  - FFmpeg logs one `corrupt decoded frame` at the moment of the switch (seen in both runs): possibly a brief glitch for viewers, not yet looked at.
+  - Viewers see the screen or the camera, never both. Camera overlay needs the compositor step.
+  - Safari and Firefox cannot capture screen or tab sound (browser limitation).
+
 ### 2026-12-22 — Private media links: signed replays, one live folder per broadcast, shorter links (audit S5, S6)
 
 - **Type:** Security / Streaming (API, transcoder, nginx origin, web)
