@@ -18,6 +18,8 @@ import {
   MicOff,
   Moon,
   Plus,
+  ScreenShare,
+  ScreenShareOff,
   Search,
   Settings,
   Settings2,
@@ -65,7 +67,9 @@ const ICONS = {
   users: Users,
   wifiOff: WifiOff,
   flag: Flag,
-  layers: Layers
+  layers: Layers,
+  screen: ScreenShare,
+  screenOff: ScreenShareOff
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

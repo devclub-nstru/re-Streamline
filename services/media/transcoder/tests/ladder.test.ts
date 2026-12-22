@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   buildFfmpegArgs,
   countSegments,
+  fitFilter,
   outputFrameRate,
   pickRenditions,
+  rungWidth,
   usernameFromPath
 } from '../src/ladder.ts';
 import { parseFrameRate } from '../src/probe.ts';
@@ -48,11 +50,9 @@ describe('ladder', () => {
     });
     const joined = args.join(' ');
     assert.ok(joined.includes('-i rtsp://mediamtx:8554/live/alice'));
-    assert.ok(
-      joined.includes(
-        '[0:v]split=3[s0][s1][s2];[s0]scale=-2:720[v0];[s1]scale=-2:480[v1];[s2]scale=-2:360[v2]'
-      )
-    );
+    assert.ok(joined.includes('[0:v]split=3[s0][s1][s2];[s0]scale=w=1280:h=720:'));
+    assert.ok(joined.includes('pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1[v0]'));
+    assert.ok(joined.includes('pad=854:480:') && joined.includes('pad=640:360:'));
     assert.equal(args.filter((a) => a === '0:a:0').length, 3);
     assert.ok(joined.includes('-force_key_frames expr:gte(t,n_forced*2)'));
     assert.ok(joined.includes('-b:v:0 2800k') && joined.includes('-b:v:2 600k'));
@@ -80,6 +80,17 @@ describe('ladder', () => {
     assert.equal(usernameFromPath('live/alice_01'), 'alice_01');
     assert.equal(usernameFromPath('live/../etc'), null);
     assert.equal(usernameFromPath('other/alice'), null);
+  });
+
+  it('fits every input into a fixed 16:9 frame per rung', () => {
+    assert.equal(rungWidth(720), 1280);
+    assert.equal(rungWidth(480), 854);
+    assert.equal(rungWidth(360), 640);
+    assert.equal(rungWidth(240), 426);
+    assert.equal(
+      fitFilter(720),
+      'scale=w=1280:h=720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1'
+    );
   });
 
   it('never trusts a bogus source frame rate (RTP 90 kHz clock after a reconnect)', () => {

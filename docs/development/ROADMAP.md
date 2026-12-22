@@ -63,7 +63,7 @@ Not done: deployment to a public server.
 ## Next
 
 See [`FEATURES.md` → Not built yet](../product/FEATURES.md#not-built-yet): trust & safety
-workflows, 2FA, Explore redesign, replay comments/clips/chapters, screen sharing, and a final
+workflows, 2FA, Explore redesign, replay comments/clips/chapters, Studio layouts (camera + screen together), and a final
 mobile/accessibility pass.
 
 ## Deferred

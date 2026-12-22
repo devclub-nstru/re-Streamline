@@ -42,6 +42,23 @@ export function outputFrameRate(sourceFps: number | null | undefined): number {
   return Math.min(MAX_FPS, Math.round(sourceFps * 1000) / 1000);
 }
 
+/** Width of a 16:9 rung, rounded to an even number (H.264 needs even dimensions). */
+export const rungWidth = (height: number) => 2 * Math.round((height * 16) / 9 / 2);
+
+/**
+ * Scales any input into a fixed 16:9 frame, adding black bars when the shape differs.
+ * The input can change size mid-stream (a creator switching from the camera to a screen
+ * share): x264 cannot change resolution, so without a fixed frame FFmpeg stretches the
+ * new picture to the old size.
+ */
+export function fitFilter(height: number): string {
+  const w = rungWidth(height);
+  return (
+    `scale=w=${w}:h=${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,` +
+    `pad=${w}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`
+  );
+}
+
 export interface LadderArgsOptions {
   input: string;
   outDir: string;
@@ -63,7 +80,7 @@ export function buildFfmpegArgs(o: LadderArgsOptions): string[] {
   const n = o.renditions.length;
   if (n === 0) throw new Error('At least one rendition is required');
   const splitLabels = o.renditions.map((_, i) => `[s${i}]`).join('');
-  const scales = o.renditions.map((r, i) => `[s${i}]scale=-2:${r.height}[v${i}]`).join(';');
+  const scales = o.renditions.map((r, i) => `[s${i}]${fitFilter(r.height)}[v${i}]`).join(';');
 
   const args = [
     '-hide_banner',

@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import type { StreamDTO, StreamKeyInfo } from '@streamline/types';
 import { api, ApiError } from '@/lib/api';
 import { WhipPublisher, type PublisherState, type PublisherStats } from '@/lib/whip';
+import { ScreenCompositor, canComposite } from '@/lib/compositor';
 import { useRequireSession } from '@/lib/session';
 import { Alert, StatusPill, formatViewers } from '@/components/app/ui';
 import { Icon } from '@/components/app/Icon';
@@ -45,6 +46,19 @@ export default function StudioPage() {
   const [hasCamera, setHasCamera] = useState(false);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
+  // Screen sharing (replaceTrack, no reconnect). Where the browser can, the screen and a camera
+  // picture-in-picture are composed into one track (lib/compositor), which keeps running when the
+  // Studio tab is hidden; elsewhere the screen replaces the camera. Screen audio, if the browser
+  // offers it, is mixed with the mic in an AudioContext.
+  const screenRef = useRef<MediaStream | null>(null);
+  const compRef = useRef<ScreenCompositor | null>(null);
+  const [composited, setComposited] = useState(false);
+  const mixRef = useRef<{ ctx: AudioContext; track: MediaStreamTrack } | null>(null);
+  const camThumbRef = useRef<HTMLVideoElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareAudio, setShareAudio] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => setCanShare(!!navigator.mediaDevices?.getDisplayMedia), []);
 
   const [pubState, setPubState] = useState<PublisherState>('idle');
   // Auto-reconnect bookkeeping (browser publishing only)
@@ -137,6 +151,9 @@ export default function StudioPage() {
     return () => {
       void publisher?.stop();
       mediaRef.current?.getTracks().forEach((t) => t.stop());
+      compRef.current?.stop();
+      screenRef.current?.getTracks().forEach((t) => t.stop());
+      void mixRef.current?.ctx.close();
     };
   }, []);
 
@@ -174,6 +191,120 @@ export default function StudioPage() {
     }
   };
 
+  /** What the broadcast sends: the screen (or camera) and the mixed (or plain) mic audio. */
+  const outgoing = (): MediaStream | null => {
+    const cam = mediaRef.current;
+    if (!cam) return null;
+    const video =
+      compRef.current?.track ?? screenRef.current?.getVideoTracks()[0] ?? cam.getVideoTracks()[0];
+    const audio = mixRef.current?.track ?? cam.getAudioTracks()[0];
+    return new MediaStream([video, audio].filter((t): t is MediaStreamTrack => !!t));
+  };
+
+  const stopShare = async () => {
+    const screen = screenRef.current;
+    if (!screen) return;
+    screenRef.current = null;
+    const cam = mediaRef.current;
+    const camVideo = cam?.getVideoTracks()[0];
+    const mic = cam?.getAudioTracks()[0];
+    // Swap back before stopping the screen, so viewers don't get a gap.
+    if (camVideo) await publisherRef.current?.replaceTrack(camVideo).catch(() => undefined);
+    const mix = mixRef.current;
+    mixRef.current = null;
+    if (mix) {
+      if (mic) await publisherRef.current?.replaceTrack(mic).catch(() => undefined);
+      void mix.ctx.close();
+    }
+    compRef.current?.stop();
+    compRef.current = null;
+    screen.getTracks().forEach((t) => t.stop());
+    setSharing(false);
+    setShareAudio(false);
+    setComposited(false);
+  };
+
+  const startShare = async () => {
+    setError(null);
+    // Created inside the click, so the browser lets it play (it is closed if unused).
+    const ctx = typeof AudioContext !== 'undefined' ? new AudioContext() : null;
+    let screen: MediaStream;
+    try {
+      screen = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 30, max: 30 } },
+        audio: true,
+        // Chrome and Edge options; other browsers ignore them.
+        selfBrowserSurface: 'exclude',
+        surfaceSwitching: 'include',
+        systemAudio: 'include'
+      } as DisplayMediaStreamOptions);
+    } catch (err) {
+      void ctx?.close();
+      // NotAllowedError: the creator closed the picker. Nothing to report.
+      if (!(err instanceof DOMException && err.name === 'NotAllowedError'))
+        setError('Could not share your screen. Try again, or pick a different window.');
+      return;
+    }
+    const video = screen.getVideoTracks()[0];
+    if (!video) {
+      screen.getTracks().forEach((t) => t.stop());
+      void ctx?.close();
+      return;
+    }
+    // Text and fine detail matter more than smooth motion for most screen shares.
+    video.contentHint = 'detail';
+    screenRef.current = screen;
+    // The browser's own "Stop sharing" button ends the track.
+    video.addEventListener('ended', () => void stopShare(), { once: true });
+
+    const screenAudio = screen.getAudioTracks()[0];
+    const mic = mediaRef.current?.getAudioTracks()[0];
+    if (screenAudio && ctx) {
+      const dest = ctx.createMediaStreamDestination();
+      for (const t of [mic, screenAudio]) {
+        if (t) ctx.createMediaStreamSource(new MediaStream([t])).connect(dest);
+      }
+      void ctx.resume();
+      mixRef.current = { ctx, track: dest.stream.getAudioTracks()[0] };
+      await publisherRef.current?.replaceTrack(mixRef.current.track).catch(() => undefined);
+    } else {
+      void ctx?.close();
+    }
+    // Screen + camera in one picture where supported; otherwise the screen alone.
+    let comp: ScreenCompositor | null = null;
+    if (canComposite()) {
+      try {
+        comp = new ScreenCompositor(video, mediaRef.current?.getVideoTracks()[0] ?? null);
+      } catch {
+        comp = null;
+      }
+    }
+    compRef.current = comp;
+    await publisherRef.current?.replaceTrack(comp?.track ?? video).catch(() => undefined);
+    setShareAudio(!!screenAudio && !!ctx);
+    setComposited(!!comp);
+    setSharing(true);
+  };
+
+  // Preview: what viewers get (the composed picture, or the screen with a local-only camera
+  // thumbnail when the browser cannot compose).
+  useEffect(() => {
+    if (videoRef.current) {
+      const comp = compRef.current;
+      videoRef.current.srcObject =
+        (sharing ? (comp ? new MediaStream([comp.track]) : screenRef.current) : mediaRef.current) ??
+        null;
+    }
+    if (camThumbRef.current)
+      camThumbRef.current.srcObject = sharing && !composited ? mediaRef.current : null;
+  }, [sharing, composited, hasCamera]);
+
+  // Switching to streaming software ends a screen share.
+  useEffect(() => {
+    if (mode === 'obs') void stopShare();
+    // stopShare only touches refs and state setters.
+  }, [mode]);
+
   const toggleTrack = (kind: 'audio' | 'video') => {
     const media = mediaRef.current;
     if (!media) return;
@@ -189,7 +320,8 @@ export default function StudioPage() {
     async (opts: { takeover?: boolean } = {}) => {
       endingRef.current = false;
       setError(null);
-      if (mode === 'browser' && !mediaRef.current) {
+      const media = mode === 'browser' ? outgoing() : null;
+      if (mode === 'browser' && !media) {
         setError('Enable your camera first.');
         return;
       }
@@ -208,13 +340,9 @@ export default function StudioPage() {
         setStream(res.stream);
         setConflict(null);
         replacedRef.current = false;
-        if (mode === 'browser' && mediaRef.current) {
+        if (mode === 'browser' && media) {
           rememberSession(res.publish.session);
-          await publisherRef.current!.start(
-            mediaRef.current,
-            res.publish.whipUrl,
-            res.publish.token
-          );
+          await publisherRef.current!.start(media, res.publish.whipUrl, res.publish.token);
           toast.success('Connected. You will be live in a few seconds.');
         } else {
           toast.success('Ready. Press “Start Streaming” in OBS now.');
@@ -575,8 +703,15 @@ export default function StudioPage() {
                     autoPlay
                     muted
                     playsInline
+                    className={sharing ? 'sl-cam-screen' : undefined}
                     style={{ display: hasCamera ? 'block' : 'none' }}
                   />
+                  {sharing && !composited && (
+                    <div className="sl-cam-thumb">
+                      <video ref={camThumbRef} autoPlay muted playsInline />
+                      <span>Only you see this</span>
+                    </div>
+                  )}
                   {!hasCamera && (
                     <div className="sl-cam-ph">
                       <Icon name="cam" size={28} />
@@ -609,6 +744,17 @@ export default function StudioPage() {
                       >
                         <Icon name={camOn ? 'cam' : 'camOff'} />
                       </button>
+                      {canShare && (
+                        <button
+                          type="button"
+                          className={`sl-round ${sharing ? 'on' : ''}`}
+                          onClick={() => void (sharing ? stopShare() : startShare())}
+                          aria-label={sharing ? 'Stop sharing your screen' : 'Share your screen'}
+                          title={sharing ? 'Stop sharing' : 'Share screen'}
+                        >
+                          <Icon name={sharing ? 'screenOff' : 'screen'} />
+                        </button>
+                      )}
                     </div>
                   )}
                   {broadcasting && hasCamera && pubState !== 'connected' && (
@@ -637,6 +783,16 @@ export default function StudioPage() {
                   </div>
                   {live && <span className="sl-cam-live">● LIVE</span>}
                 </div>
+              )}
+              {mode === 'browser' && sharing && (
+                <p className="sl-cr-note" role="status">
+                  <Icon name="screen" size={15} />
+                  <span>
+                    {composited
+                      ? `Viewers see your screen with your camera in the corner${shareAudio ? ', and hear its sound with your mic' : ''}. It keeps going while you use other apps or tabs.`
+                      : `Viewers see your screen${shareAudio ? ' and hear its sound with your mic' : ''}. This browser can't add your camera on top; use Chrome or Edge for that.`}
+                  </span>
+                </p>
               )}
             </div>
 
