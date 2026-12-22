@@ -573,6 +573,14 @@ export type CreateMeetingInput = z.input<typeof createMeetingSchema>;
 
 export const updateMeetingSchema = z
   .object({
+    title: z.string().trim().min(1, 'Give your meeting a name').max(80),
+    // An empty description clears it.
+    description: z
+      .string()
+      .trim()
+      .max(500)
+      .nullable()
+      .transform((v) => v || null),
     waitingRoom: z.boolean(),
     locked: z.boolean(),
     guestsCanShareScreen: z.boolean()

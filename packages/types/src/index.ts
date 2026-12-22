@@ -1222,6 +1222,18 @@ export interface MeetingDTO {
   inCall: number;
   isHost: boolean;
   access: MeetingAccess;
+  /** Some of the people in the call now (meetings home only). */
+  people?: MeetingPerson[];
+}
+
+/** GET /meetings: the meetings home. */
+export interface MeetingHome {
+  /** Live meetings you host. */
+  hosted: MeetingDTO[];
+  /** Live meetings the host let you into ("Jump back in"). */
+  joined: MeetingDTO[];
+  /** Your meetings that ended in the last 30 days ("Start again"). */
+  recent: MeetingDTO[];
 }
 
 /** Answer to "let me in": a LiveKit token once admitted. */

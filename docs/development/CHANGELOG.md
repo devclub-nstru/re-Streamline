@@ -14,6 +14,130 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — Meeting lobby: setup check, host controls before joining, rename
+
+- **Type:** Feature / UI (web), API change
+- **Status:** Implemented. Checked with screenshots and API calls. Branch `feat/meetings`, not committed.
+- **Changes made in this task:**
+  - **API:**
+    - `PATCH /meetings/:code` also accepts `title` (1–80) and `description` (≤500; empty or `null` clears it). See `updateMeetingSchema` in `packages/validation`.
+    - OpenAPI updated; new test "the host renames a meeting and clears its description".
+  - **Lobby** (`components/meet/PreJoin.tsx`):
+    - **Check your setup:**
+      - Microphone, camera and speaker cards, each with a status (Working / Off / Starting… / Not working) and a microphone level bar.
+      - Speaker picker with **Play test sound**, shown only where the browser can switch outputs (`setSinkId`). The chosen speaker is passed to LiveKit as `audioOutput` (`MeetingRoom.tsx`).
+      - A level indicator on the preview; ⌘D/⌘E shortcuts in the lobby, with tooltips; **Try again** after a camera/mic error; a "You will join with microphone on · camera on" line.
+    - **Host, before joining:**
+      - **Asking to join** list with Admit / Deny / Admit all, polled every 3 s.
+      - Full invite link with Copy and the share sheet, plus the code.
+      - **Settings** switches: waiting room, lock, everyone can present. They save at once.
+      - **End meeting for everyone**, with confirmation.
+      - **Edit** (pencil) dialog for the name and description.
+    - **Guests** see what to expect: "The host lets you in" or "You join straight away", whether they can present, and Locked.
+- **Validation:**
+  - `apps/api`: meetings and OpenAPI tests 26 passed; typecheck and lint pass.
+  - `packages/validation` rebuilt (`pnpm build`).
+  - `apps/web`: typecheck, lint and `pnpm test` (22) pass. The earlier rate-limited signup test passes again.
+  - **Against the running dev stack (LAN edge):**
+    - Renaming returned 200.
+    - A guest's "Ask to join" appeared in the host's lobby, and **Admit** put the guest into the call.
+    - The Lock switch saved (`locked: true` read back).
+    - The Edit dialog opened.
+  - Screenshots: host and guest lobby, Edit dialog. They showed device cards out of line, caused by `globals.css` `label { margin-bottom }` and grid row stretch; fixed with `align-content: start` and a margin reset.
+  - Test accounts deleted.
+- **Known limitations:**
+  - The test sound was not heard (headless).
+  - Speaker choice is not offered in Safari/Firefox, where `setSinkId` is missing.
+  - The host can admit people before joining, so a guest may wait alone in the call until the host joins.
+
+### 2026-12-23 — In-call screen in Streamline's style
+
+- **Type:** UI (web)
+- **Status:** Implemented. Checked with screenshots. Branch `feat/meetings`, not committed.
+- **Changes made in this task** (`components/meet/Call.tsx`, `styles/app.css`):
+  - The call still covers the whole window. It now follows the app's light/dark theme on the app frame background; only the video tiles and the lobby preview stay dark.
+  - **Header card:** StreamLine mark, title, live dot with timer and people count, Locked; "Private · not recorded" pill; the code with copy; an **Invite** button that opens the share sheet.
+  - **Controls:** a rounded dock card. Mic and camera buttons use the theme's soft grey; leave stays red.
+  - **Side panels:** People and Chat are app cards (radius 22).
+  - **"You are the only one here":** a single-row card with Copy link and Share.
+  - Toasts are offset to sit above the dock.
+  - Phone width: smaller padding; the code and privacy pill are hidden.
+- **Validation:**
+  - `apps/web`: typecheck and lint pass.
+  - `pnpm test` in `apps/web`: 21 passed, 1 failed. The failing suite ("Frontend Signup Submission") signs up against the running dev API and got 429 "Too many authentication attempts": the signup rate limit, used up by this task's screenshot accounts. It is not caused by the change. Not re-run after the 15-minute window.
+  - **Screenshots** (two headless Chrome instances, fake cameras, LAN edge): host alone (dark); two people with People panel (dark); guest with Chat open (light).
+  - The first light-theme pass showed dark tile name labels on dark video; fixed by giving video surfaces their own text colour.
+  - Test accounts deleted.
+- **Known limitations:** phone-width call and screen-share spotlight were not re-screenshotted after the restyle.
+
+### 2026-12-23 — Meeting lobby in the app layout; call uses the app's dark palette
+
+- **Type:** UI (web), small API change
+- **Status:** Implemented. Checked with screenshots through the LAN edge. Branch `feat/meetings`, not committed.
+- **Changes made in this task:**
+  - **Route:** `/meet/<code>` moved from `app/(platform)/meet/[code]` to `app/(platform)/(viewer)/meet/[code]`.
+    - The lobby, waiting and ended screens now use the normal sidebar and top bar.
+    - Only the call itself still covers the whole window.
+  - **Lobby** (`PreJoin.tsx`, `MeetingRoom.tsx`), built from app cards and tokens, follows the light/dark theme:
+    - Breadcrumb (Meetings / title).
+    - Preview card: name chip, mic and camera buttons, microphone and camera pickers, mic level bars.
+    - Side card:
+      - "Private meeting" pill, title, host and description;
+      - who is in the call, with avatars when allowed;
+      - settings chips (waiting room, presenting, locked);
+      - a full-width Join/Ask to join button and the waiting state;
+      - for the host: Invite people (code, Copy link, share sheet); a privacy line.
+  - **Other screens:** the ended, refused and disconnected screens are cards in the app layout.
+  - **Call colours:** now the app's neutral dark (`#141416` / `#1d1d20`) instead of the bluish `#0b0b12`.
+  - **API:** `GET /meetings/:code` includes `people` (who is in the call) only for the host and admitted guests. Anyone else with the link still sees only the count.
+- **Validation:**
+  - `apps/api`: meetings and OpenAPI tests 25 passed (the home test now also checks `people` on `GET /meetings/:code` for admitted and waiting users); lint passes.
+  - `apps/web`: typecheck, lint and `pnpm test` (22) pass.
+  - The first typecheck failed on stale generated route types for the old path in `.next-dev/types` and `.next/types`. Removing those two generated folders fixed it.
+  - **Screenshots** (headless Chrome, fake camera, `https://10.7.1.208:8443`, 3 test accounts, deleted afterwards):
+    - host lobby, dark and light, with an admitted friend in the call;
+    - waiting guest (count only, then "Asking to join…");
+    - in-call view;
+    - "meeting has ended" card.
+- **Known limitations:**
+  - While in a call, the app shell still sits under the full-window call. Its keyboard shortcuts (such as ⌘K search) may still fire; not tested.
+  - The phone layout of the lobby was not screenshotted.
+
+### 2026-12-23 — Meetings home (`/meet`) redesign; room uses the app's teal accent
+
+- **Type:** Feature / UI (web), API change
+- **Status:**
+  - Implemented and checked in headless Chrome through the LAN edge (dark, light, phone width, menu and both dialogs).
+  - Branch `feat/meetings`, not committed.
+- **Changes made in this task:**
+  - **API:**
+    - `GET /meetings` now returns `{ hosted, joined, recent }` instead of `{ meetings }`:
+      - `joined`: live meetings you were admitted to;
+      - `recent`: your meetings that ended in the last 30 days, up to 6.
+    - Live entries include `people`: up to 6 people in the call, looked up from LiveKit.
+    - New type `MeetingHome`; `MeetingDTO.people` is optional. OpenAPI updated.
+  - **Web:** `components/meet/MeetingsHome.tsx` and `components/meet/MeetingDialogs.tsx` replace the old form page.
+    - Hero with an illustrated call and the **New meeting** menu (instant / for later / set up and start).
+    - Join box that turns a pasted link into its code.
+    - **Happening now** cards: live first; status, flags, avatars, Invite, Open/Rejoin; host menu with lock, waiting room and end.
+    - **Recent meetings** with Start again; How it works; privacy note.
+    - Set-up dialog. Share sheet with Copy, the code, Share…, WhatsApp, Email, Copy invitation, Join now.
+    - New helpers `timeAgo` and `instantTitle` in `lib/meetings.ts`.
+  - **Room colours:** the meeting room's purple (`#7c6bff`) was replaced by the app's teal tokens (primary, speaking outline, active buttons, badges).
+  - Docs: `docs/product/FEATURES.md`.
+- **Validation:**
+  - `apps/api`: meetings and OpenAPI tests 25 passed. New test: `joined` with people in the call; people still waiting do not see it; `recent` after ending.
+  - `apps/api`: `pnpm typecheck` and `pnpm lint` pass.
+  - `apps/web`: `pnpm test` 22 passed (new `timeAgo` and `instantTitle` test); typecheck and lint pass.
+  - **Screenshots** (headless Chrome, `https://10.7.1.208:8443`; a second browser joined one meeting through LiveKit so its card showed who was in the call): 1440×900 dark and light, 400 px wide, New meeting menu, set-up dialog, share sheet.
+    - First pass found three things, all fixed: the 🎉 overlapped the meeting code in the hero picture; two cards left an empty third column; empty meetings were listed before live ones.
+  - The two test accounts were deleted afterwards.
+  - Follow-up: the page was capped at 1240 px, which left the right side empty on wide screens. The cap is removed; only the hero picture is limited (640 px). Checked with a 1900 px wide screenshot, and the test account was deleted.
+- **Known limitations / not tested:**
+  - The meeting room after the colour change was not screenshotted; only colour tokens changed.
+  - WhatsApp and Email open links built by the app; real sending was not tried. Share… appears only where the browser supports `navigator.share`.
+  - "Recent" lists ended meetings from the host's own `Meeting` rows. No new data is stored, but ended meetings are now shown back to their host.
+
 ### 2026-12-22 — Meetings: private, invite-only video rooms (LiveKit)
 
 - **Type:** Feature / Architecture (new media service) / Infrastructure

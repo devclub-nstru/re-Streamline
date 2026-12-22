@@ -50,6 +50,7 @@ import type {
   StaffRole,
   UserRole,
   MeetingDTO,
+  MeetingHome,
   MeetingJoinResult,
   MeetingJoinRequestDTO
 } from '@streamline/types';
@@ -679,9 +680,8 @@ export const api = {
 
   /** Private meeting rooms (ADR-0014). */
   meetings: {
-    listHosted: async (): Promise<MeetingDTO[]> =>
-      (await api.get<{ success: true; data: { meetings: MeetingDTO[] } }>('/meetings')).data
-        .meetings,
+    home: async (): Promise<MeetingHome> =>
+      (await api.get<{ success: true; data: MeetingHome }>('/meetings')).data,
     create: async (input: CreateMeetingInput): Promise<MeetingDTO> =>
       (await api.post<{ success: true; data: { meeting: MeetingDTO } }>('/meetings', input)).data
         .meeting,

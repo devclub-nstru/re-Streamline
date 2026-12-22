@@ -62,7 +62,7 @@ export function createMeetingsRouter(): Router {
 
   router.get('/', async (req, res) => {
     try {
-      res.json({ success: true, data: { meetings: await svc.listHosted(req.user!.id) } });
+      res.json({ success: true, data: await svc.home(req.user!.id) });
     } catch (err) {
       fail(res, err);
     }

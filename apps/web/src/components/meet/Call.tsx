@@ -37,6 +37,8 @@ import {
   Pin,
   PinOff,
   SendHorizontal,
+  Share2,
+  ShieldCheck,
   Smile,
   UserMinus,
   Users,
@@ -49,6 +51,8 @@ import type { MeetingDTO, MeetingJoinRequestDTO } from '@streamline/types';
 import { api, ApiError } from '@/lib/api';
 import { gridColumns, meetingLink } from '@/lib/meetings';
 import { Avatar } from '@/components/app/ui';
+import { Logo } from '@/components/Logo';
+import { ShareDialog } from './MeetingDialogs';
 import {
   Menu,
   MenuItem,
@@ -820,6 +824,7 @@ export function CallView({
   const isHost = meeting.isHost;
   const state = useConnectionState();
   const elapsed = useElapsed(meeting.createdAt);
+  const [sharing, setSharing] = useState(false);
   const participants = useParticipants();
   const [panel, setPanel] = useState<Panel>(null);
   const { items: reactions, react } = useReactions();
@@ -928,16 +933,47 @@ export function CallView({
   return (
     <div className={`sl-meet-call ${panel ? 'with-panel' : ''}`}>
       <header className="sl-meet-top">
-        <div className="sl-meet-top-title">
-          <b>{meeting.title}</b>
-          <span>
-            {elapsed} · {participants.length} {participants.length === 1 ? 'person' : 'people'}
+        <div className="sl-meet-top-left">
+          <span className="sl-meet-top-logo" aria-hidden="true">
+            <Logo variant="icon" size={26} />
           </span>
+          <div className="sl-meet-top-title">
+            <b>{meeting.title}</b>
+            <span>
+              <i className="sl-meet-rec-dot" aria-hidden="true" />
+              {elapsed}
+              <span aria-hidden="true">·</span>
+              <Users size={12} /> {participants.length}
+              {meeting.locked && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <Lock size={12} /> Locked
+                </>
+              )}
+            </span>
+          </div>
         </div>
-        <button type="button" className="sl-meet-code" onClick={copy} aria-label="Copy invite link">
-          <code>{meeting.code}</code>
-          <Copy size={14} />
-        </button>
+        <div className="sl-meet-top-right">
+          <span className="sl-meet-private" title="Nothing is recorded">
+            <ShieldCheck size={14} /> Private · not recorded
+          </span>
+          <button
+            type="button"
+            className="sl-meet-code"
+            onClick={copy}
+            aria-label="Copy invite link"
+          >
+            <code>{meeting.code}</code>
+            <Copy size={14} />
+          </button>
+          <button
+            type="button"
+            className="sl-btn sl-btn-sm sl-btn-primary"
+            onClick={() => setSharing(true)}
+          >
+            <Share2 size={14} /> Invite
+          </button>
+        </div>
       </header>
 
       {state === ConnectionState.Reconnecting && (
@@ -950,10 +986,22 @@ export function CallView({
         <Stage meeting={meeting} isHost={isHost} />
         {participants.length === 1 && !panel && (
           <div className="sl-meet-alone">
-            <b>You are the only one here</b>
-            <span>Share the link so others can join.</span>
+            <span className="sl-meet-alone-ic">
+              <Users size={18} />
+            </span>
+            <span className="sl-meet-alone-text">
+              <b>You are the only one here</b>
+              <span>Send the link so others can join.</span>
+            </span>
             <button type="button" className="sl-btn sl-btn-sm" onClick={copy}>
-              <Copy size={14} /> Copy invite link
+              <Copy size={14} /> Copy link
+            </button>
+            <button
+              type="button"
+              className="sl-btn sl-btn-sm sl-btn-primary"
+              onClick={() => setSharing(true)}
+            >
+              <Share2 size={14} /> Share
             </button>
           </div>
         )}
@@ -1005,6 +1053,10 @@ export function CallView({
       />
       <RoomAudioRenderer />
       <StartAudio label="Click to turn on sound" className="sl-meet-start-audio" />
+      <ShareDialog
+        meeting={sharing ? meeting : null}
+        onOpenChange={(v) => !v && setSharing(false)}
+      />
     </div>
   );
 }

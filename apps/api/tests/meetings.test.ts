@@ -136,10 +136,39 @@ describe('Meetings (private rooms, ADR-0014)', () => {
 
     const list = await send(host.agent, 'get', '/meetings');
     assert.deepEqual(
-      list.body.data.meetings.map((x: { code: string }) => x.code),
+      list.body.data.hosted.map((x: { code: string }) => x.code),
       [m.code]
     );
-    assert.equal((await send(guest.agent, 'get', '/meetings')).body.data.meetings.length, 0);
+    assert.equal((await send(guest.agent, 'get', '/meetings')).body.data.hosted.length, 0);
+  });
+
+  it('home: meetings you were let into, with who is in the call', async () => {
+    const m = await start({ title: 'jump back', waitingRoom: false });
+    await send(guest.agent, 'post', `/meetings/${m.code}/join`);
+    sfu.rooms.set(roomName(m.id), new Set([host.id, guest.id]));
+    const home = (await send(guest.agent, 'get', '/meetings')).body.data;
+    assert.equal(home.hosted.length, 0);
+    assert.equal(home.joined.length, 1);
+    const j = home.joined[0];
+    assert.equal(j.code, m.code);
+    assert.equal(j.inCall, 2);
+    assert.deepEqual(
+      j.people.map((p: { username: string }) => p.username).sort(),
+      [guest.name, host.name].sort()
+    );
+    // People still waiting (not admitted) do not see it.
+    await send(host.agent, 'patch', `/meetings/${m.code}`, { waitingRoom: true });
+    assert.equal(
+      (await send(other.agent, 'post', `/meetings/${m.code}/join`)).body.data.access,
+      'WAITING'
+    );
+    assert.equal((await send(other.agent, 'get', '/meetings')).body.data.joined.length, 0);
+    // The meeting page names who is in the call only to people already let in.
+    const asGuest = (await send(guest.agent, 'get', `/meetings/${m.code}`)).body.data.meeting;
+    assert.equal(asGuest.people.length, 2);
+    const asWaiting = (await send(other.agent, 'get', `/meetings/${m.code}`)).body.data.meeting;
+    assert.equal(asWaiting.inCall, 2);
+    assert.equal(asWaiting.people, undefined);
   });
 
   it('404s unknown or malformed codes', async () => {
@@ -282,6 +311,21 @@ describe('Meetings (private rooms, ADR-0014)', () => {
     );
   });
 
+  it('the host renames a meeting and clears its description', async () => {
+    const m = await start({ title: 'old name', description: 'about it' });
+    const res = await send(host.agent, 'patch', `/meetings/${m.code}`, {
+      title: '  New name ',
+      description: ''
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.meeting.title, 'New name');
+    assert.equal(res.body.data.meeting.description, null);
+    assert.equal(
+      (await send(host.agent, 'patch', `/meetings/${m.code}`, { title: '  ' })).status,
+      400
+    );
+  });
+
   it('removing someone disconnects them and keeps them out', async () => {
     const m = await start({ title: 'rm', waitingRoom: false });
     await send(guest.agent, 'post', `/meetings/${m.code}/join`);
@@ -350,7 +394,14 @@ describe('Meetings (private rooms, ADR-0014)', () => {
       (await send(guest.agent, 'get', `/meetings/${m.code}`)).body.data.meeting.status,
       'ENDED'
     );
-    assert.equal((await send(host.agent, 'get', '/meetings')).body.data.meetings.length, 0);
+    const home = (await send(host.agent, 'get', '/meetings')).body.data;
+    assert.equal(home.hosted.length, 0);
+    assert.deepEqual(
+      home.recent.map((x: { code: string; status: string }) => [x.code, x.status]),
+      [[m.code, 'ENDED']]
+    );
+    // The guest no longer has it under "Jump back in".
+    assert.equal((await send(guest.agent, 'get', '/meetings')).body.data.joined.length, 0);
   });
 
   it('closes meetings older than a day', async () => {

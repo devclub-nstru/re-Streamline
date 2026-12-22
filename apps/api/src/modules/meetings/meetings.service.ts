@@ -3,6 +3,7 @@ import { Prisma, prisma } from '@streamline/database';
 import type {
   MeetingAccess,
   MeetingDTO,
+  MeetingHome,
   MeetingJoinRequestDTO,
   MeetingJoinResult,
   MeetingPerson,
@@ -63,8 +64,15 @@ const toPerson = (u: PersonRow): MeetingPerson => ({
   avatarUrl: imageUrl(u.avatarKey)
 });
 
-function toDTO(m: MeetingRow, viewerId: string, access: MeetingAccess, inCall: number): MeetingDTO {
+function toDTO(
+  m: MeetingRow,
+  viewerId: string,
+  access: MeetingAccess,
+  inCall: number,
+  people?: MeetingPerson[]
+): MeetingDTO {
   return {
+    ...(people ? { people } : {}),
     id: m.id,
     code: m.code,
     title: m.title,
@@ -93,6 +101,30 @@ async function inCallCount(m: { id: string; status: string }): Promise<number> {
     return 0;
   }
 }
+
+/** Who is in the call now (for the meetings home), at most `limit`; [] when unknown. */
+async function peopleInCall(
+  m: { id: string; status: string },
+  limit = 6
+): Promise<{ count: number; people: MeetingPerson[] }> {
+  if (m.status !== 'LIVE') return { count: 0, people: [] };
+  let ids: string[];
+  try {
+    ids = await meetingRtc().participants(roomName(m.id));
+  } catch (err) {
+    reportError(err, '[Meetings] LiveKit participant list failed');
+    return { count: 0, people: [] };
+  }
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids.slice(0, limit) } },
+    select: personSelect
+  });
+  return { count: ids.length, people: users.map(toPerson) };
+}
+
+/** Recently ended meetings shown to their host ("Start again"). */
+export const RECENT_MEETINGS = 6;
+const RECENT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Ends the meeting: no new tokens, everyone disconnected, the guest list forgotten. */
 async function closeMeeting(meetingId: string): Promise<void> {
@@ -211,27 +243,63 @@ export const meetingsService = {
     }
   },
 
-  /** Live meetings the user hosts. */
-  async listHosted(userId: string): Promise<MeetingDTO[]> {
-    const rows = await prisma.meeting.findMany({
-      where: { hostId: userId, status: 'LIVE' },
-      include: { host: { select: personSelect } },
-      orderBy: { createdAt: 'desc' }
-    });
-    const out: MeetingDTO[] = [];
-    for (const m of rows) {
-      if (expired(m)) {
-        await closeMeeting(m.id);
-        continue;
+  /**
+   * The meetings home: live meetings the user hosts, live meetings they were let into, and
+   * the host's recently ended meetings.
+   */
+  async home(userId: string): Promise<MeetingHome> {
+    const [hostedRows, seats, recentRows] = await Promise.all([
+      prisma.meeting.findMany({
+        where: { hostId: userId, status: 'LIVE' },
+        include: { host: { select: personSelect } },
+        orderBy: { createdAt: 'desc' }
+      }),
+      prisma.meetingParticipant.findMany({
+        where: { userId, status: 'ADMITTED', meeting: { status: 'LIVE' } },
+        include: { meeting: { include: { host: { select: personSelect } } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 10
+      }),
+      prisma.meeting.findMany({
+        where: {
+          hostId: userId,
+          status: 'ENDED',
+          createdAt: { gt: new Date(Date.now() - RECENT_WINDOW_MS) }
+        },
+        include: { host: { select: personSelect } },
+        orderBy: { createdAt: 'desc' },
+        take: RECENT_MEETINGS
+      })
+    ]);
+    const live = async (rows: MeetingRow[]) => {
+      const out: MeetingDTO[] = [];
+      for (const m of rows) {
+        if (expired(m)) {
+          await closeMeeting(m.id);
+          continue;
+        }
+        const { count, people } = await peopleInCall(m);
+        out.push(toDTO(m, userId, 'ADMITTED', count, people));
       }
-      out.push(toDTO(m, userId, 'ADMITTED', await inCallCount(m)));
-    }
-    return out;
+      return out;
+    };
+    return {
+      hosted: await live(hostedRows),
+      joined: await live(seats.map((s) => s.meeting)),
+      recent: recentRows.map((m) => toDTO(m, userId, 'ADMITTED', 0))
+    };
   },
 
   async get(code: string, userId: string): Promise<MeetingDTO> {
     const m = await load(code);
-    return toDTO(m, userId, await accessOf(m, userId), await inCallCount(m));
+    const access = await accessOf(m, userId);
+    // Who is in the call is shown to the host and to people already let in; anyone else
+    // with the link only sees how many.
+    if (m.hostId === userId || access === 'ADMITTED') {
+      const { count, people } = await peopleInCall(m);
+      return toDTO(m, userId, access, count, people);
+    }
+    return toDTO(m, userId, access, await inCallCount(m));
   },
 
   /**

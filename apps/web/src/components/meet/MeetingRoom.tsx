@@ -11,11 +11,11 @@ import {
   VideoPresets,
   type RoomOptions
 } from 'livekit-client';
-import { ArrowLeft, Copy, Hourglass, Lock, LogIn, ShieldAlert, Video } from 'lucide-react';
+import { ArrowLeft, Hourglass, Lock, LogIn, ShieldAlert, Video } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { liveKitUrl, meetingLink } from '@/lib/meetings';
+import { liveKitUrl } from '@/lib/meetings';
 import { Skeleton } from '@/components/app/primitives';
 import { loadChoices, PreJoin, saveChoices, type MediaChoices } from './PreJoin';
 import { CallView } from './Call';
@@ -65,9 +65,12 @@ const CODE_TO_BLOCKED: Record<string, Blocked> = {
 
 const WAIT_POLL_MS = 2500;
 
-/** Full-window screen: lobby, waiting room, call, and the screens after it. */
-function Screen({ children }: { children: ReactNode }) {
-  return <div className="sl-meet-room">{children}</div>;
+/**
+ * The call covers the whole window; every other screen (lobby, waiting, ended…) sits in
+ * the normal app layout, with the sidebar.
+ */
+function Screen({ children, call = false }: { children: ReactNode; call?: boolean }) {
+  return <div className={call ? 'sl-meet-room' : 'sl-meet-page'}>{children}</div>;
 }
 
 function Centered({
@@ -82,7 +85,7 @@ function Centered({
   children?: ReactNode;
 }) {
   return (
-    <div className="sl-meet-center">
+    <div className="sl-meet-center sl-mh-panel">
       <span className="sl-meet-center-ic">{icon}</span>
       <h1>{title}</h1>
       <p>{text}</p>
@@ -176,6 +179,10 @@ export function MeetingRoom({ code }: { code: string }) {
         noiseSuppression: true,
         autoGainControl: true
       },
+      // Speaker picked in the lobby, where the browser can switch outputs.
+      ...(choices.audioOutputDeviceId
+        ? { audioOutput: { deviceId: choices.audioOutputDeviceId } }
+        : {}),
       publishDefaults: {
         simulcast: true,
         videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
@@ -185,7 +192,7 @@ export function MeetingRoom({ code }: { code: string }) {
       }
     }),
     // Devices picked in the lobby; during the call the device menus switch them.
-    [choices.audioDeviceId, choices.videoDeviceId]
+    [choices.audioDeviceId, choices.videoDeviceId, choices.audioOutputDeviceId]
   );
 
   const left = useRef(false);
@@ -208,8 +215,9 @@ export function MeetingRoom({ code }: { code: string }) {
   if (loading || !user) {
     return (
       <Screen>
-        <div className="sl-meet-center">
-          <Skeleton height={28} width={260} />
+        <div className="sl-meet-loading">
+          <Skeleton height={420} radius={24} />
+          <Skeleton height={420} radius={24} />
         </div>
       </Screen>
     );
@@ -245,21 +253,22 @@ export function MeetingRoom({ code }: { code: string }) {
   if (!meeting) {
     return (
       <Screen>
-        <div className="sl-meet-center">
-          {error ? (
-            <Centered
-              icon={<ShieldAlert size={26} />}
-              title="Could not load the meeting"
-              text="Check your connection and try again."
-            >
-              <button type="button" className="sl-btn" onClick={() => window.location.reload()}>
-                Reload
-              </button>
-            </Centered>
-          ) : (
-            <Skeleton height={28} width={260} />
-          )}
-        </div>
+        {error ? (
+          <Centered
+            icon={<ShieldAlert size={26} />}
+            title="Could not load the meeting"
+            text="Check your connection and try again."
+          >
+            <button type="button" className="sl-btn" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          </Centered>
+        ) : (
+          <div className="sl-meet-loading">
+            <Skeleton height={420} radius={24} />
+            <Skeleton height={420} radius={24} />
+          </div>
+        )}
       </Screen>
     );
   }
@@ -280,7 +289,7 @@ export function MeetingRoom({ code }: { code: string }) {
   if (phase.kind === 'call') {
     left.current = false;
     return (
-      <Screen>
+      <Screen call>
         <LiveKitRoom
           serverUrl={phase.serverUrl}
           token={phase.token}
@@ -368,38 +377,29 @@ export function MeetingRoom({ code }: { code: string }) {
         ) : null}
         <button
           type="button"
-          className="sl-btn sl-btn-primary sl-btn-lg"
+          className="sl-btn sl-btn-primary sl-btn-lg sl-meet-join-btn"
           disabled={phase.kind === 'asking'}
           onClick={() => {
             setPhase({ kind: 'asking' });
             void join();
           }}
         >
+          <Video size={18} />
           {phase.kind === 'asking' ? 'Joining…' : directly ? 'Join now' : 'Ask to join'}
         </button>
-        {meeting.isHost && (
-          <button
-            type="button"
-            className="sl-btn"
-            onClick={() =>
-              navigator.clipboard
-                .writeText(meetingLink(meeting.code))
-                .then(() => toast.success('Invite link copied'))
-                .catch(() => toast.error('Could not copy the link'))
-            }
-          >
-            <Copy size={16} /> Copy invite link
-          </button>
-        )}
       </div>
     );
 
   return (
     <Screen>
       <div className="sl-meet-lobby">
-        <Link href="/meet" className="sl-meet-back">
-          <ArrowLeft size={16} /> Meetings
-        </Link>
+        <nav className="sl-meet-crumbs" aria-label="Breadcrumb">
+          <Link href="/meet">
+            <ArrowLeft size={16} /> Meetings
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="sl-meet-crumb-here">{meeting.title}</span>
+        </nav>
         <PreJoin
           meeting={meeting}
           user={user}

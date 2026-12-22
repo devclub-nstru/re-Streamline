@@ -321,23 +321,43 @@ const schemas: Record<string, Schema> = {
     displayName: nullable(str()),
     avatarUrl: nullable(str())
   }),
-  Meeting: obj({
-    id: uuid,
-    code: str({ pattern: '^[a-z]{3}-[a-z]{4}-[a-z]{3}$' }),
-    title: str(),
-    description: nullable(str()),
-    host: ref('MeetingPerson'),
-    status: { type: 'string', enum: ['LIVE', 'ENDED'] },
-    waitingRoom: bool,
-    locked: bool,
-    guestsCanShareScreen: bool,
-    maxParticipants: int(),
-    createdAt: dateTime,
-    endedAt: nullable(dateTime),
-    inCall: int(),
-    isHost: bool,
-    access: { type: 'string', enum: ['NONE', 'WAITING', 'ADMITTED', 'DENIED', 'REMOVED'] }
-  }),
+  Meeting: obj(
+    {
+      id: uuid,
+      code: str({ pattern: '^[a-z]{3}-[a-z]{4}-[a-z]{3}$' }),
+      title: str(),
+      description: nullable(str()),
+      host: ref('MeetingPerson'),
+      status: { type: 'string', enum: ['LIVE', 'ENDED'] },
+      waitingRoom: bool,
+      locked: bool,
+      guestsCanShareScreen: bool,
+      maxParticipants: int(),
+      createdAt: dateTime,
+      endedAt: nullable(dateTime),
+      inCall: int(),
+      isHost: bool,
+      access: { type: 'string', enum: ['NONE', 'WAITING', 'ADMITTED', 'DENIED', 'REMOVED'] },
+      people: arr(ref('MeetingPerson'))
+    },
+    [
+      'id',
+      'code',
+      'title',
+      'description',
+      'host',
+      'status',
+      'waitingRoom',
+      'locked',
+      'guestsCanShareScreen',
+      'maxParticipants',
+      'createdAt',
+      'endedAt',
+      'inCall',
+      'isHost',
+      'access'
+    ]
+  ),
   Notification: obj({
     id: uuid,
     type: { type: 'string', enum: ['LIVE', 'NEW_FOLLOWER', 'RECORDING_READY'] },
@@ -1463,10 +1483,19 @@ const paths: Record<string, Record<string, Op>> = {
 
   '/meetings': {
     get: op({
-      summary: 'Live meetings you host',
+      summary: 'Meetings home: live meetings you host or were let into, and your recent ones',
       tags: ['Meetings'],
       security: auth,
-      responses: { '200': ok(obj({ meetings: arr(ref('Meeting')) })), ...unauthorized }
+      responses: {
+        '200': ok(
+          obj({
+            hosted: arr(ref('Meeting')),
+            joined: arr(ref('Meeting')),
+            recent: arr(ref('Meeting'))
+          })
+        ),
+        ...unauthorized
+      }
     }),
     post: op({
       summary: 'Start a meeting',
@@ -1508,7 +1537,18 @@ const paths: Record<string, Record<string, Op>> = {
       tags: ['Meetings'],
       security: auth,
       parameters: [meetingCode],
-      requestBody: json(obj({ waitingRoom: bool, locked: bool, guestsCanShareScreen: bool }, [])),
+      requestBody: json(
+        obj(
+          {
+            title: str({ minLength: 1, maxLength: 80 }),
+            description: nullable(str({ maxLength: 500 })),
+            waitingRoom: bool,
+            locked: bool,
+            guestsCanShareScreen: bool
+          },
+          []
+        )
+      ),
       responses: {
         '200': ok(obj({ meeting: ref('Meeting') })),
         '403': err('Not the host'),

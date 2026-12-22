@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { gridColumns, liveKitUrl, parseMeetingCode, safeNext } from '../src/lib/meetings';
+import {
+  gridColumns,
+  instantTitle,
+  liveKitUrl,
+  parseMeetingCode,
+  safeNext,
+  timeAgo
+} from '../src/lib/meetings';
 
 describe('meeting helpers', () => {
   it('reads a code from a link, a code, or a code without dashes', () => {
@@ -48,5 +55,16 @@ describe('meeting helpers', () => {
     assert.equal(safeNext('/\\evil.example'), null);
     assert.equal(safeNext('https://evil.example'), null);
     assert.equal(safeNext(null), null);
+  });
+
+  it('says how long ago a meeting started', () => {
+    const now = Date.parse('2026-12-23T12:00:00Z');
+    const at = (sec: number) => new Date(now - sec * 1000).toISOString();
+    assert.equal(timeAgo(at(20), now), 'just now');
+    assert.equal(timeAgo(at(12 * 60), now), '12 min ago');
+    assert.equal(timeAgo(at(3 * 3600), now), '3 h ago');
+    assert.equal(timeAgo(at(26 * 3600), now), 'yesterday');
+    assert.equal(timeAgo(at(4 * 86400), now), '4 days ago');
+    assert.equal(instantTitle('Shikhar'), "Shikhar's meeting");
   });
 });

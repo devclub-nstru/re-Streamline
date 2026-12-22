@@ -244,16 +244,33 @@ LiveKit server), up to 20 people. **Nothing is recorded, transcribed or listed**
 not saved.
 
 - **Sidebar → Meetings (`/meet`):**
-  - **Start a meeting:** name (required), what it is about (optional), **Waiting room** (on by
-    default) and **Everyone can share their screen**. Starting opens the meeting.
-  - **Join a meeting:** paste an invite link or a code (`abc-defg-hij`, dashes optional).
-  - **Your live meetings:** copy link, open, end. Up to 3 at once.
+  - **Hero** with a picture of a call and **New meeting** ▾:
+    - **Start an instant meeting** ("<name>'s meeting", usual settings, join right away);
+    - **Create a meeting for later** (get the link now, join when you like);
+    - **Set up and start** (name, description, waiting room, everyone can present).
+  - **Join box:** a code (`abc-defg-hij`, dashes optional) or a pasted invite link, which becomes its code.
+  - **Share sheet** after "for later" and from every card: link with Copy, the code, Share… (system share), WhatsApp, Email, Copy invitation, Join now.
+  - **Happening now:** cards for live meetings you host and meetings you were let into ("Rejoin"). Each card shows:
+    - live/open status, locked and waiting-room flags, start time;
+    - avatars of who is in the call.
+    - Host menu: copy link, share, lock or unlock, waiting room on or off, end.
+  - **Recent meetings:** your meetings that ended in the last 30 days, with **Start again** (same name and settings).
+  - **How it works** (3 steps) and a privacy note. Up to 3 live meetings at once.
 - **Invite link (`/meet/<code>`):** signed-out visitors sign in or sign up first and come back
   to the link (`?next=`).
-- **Before joining:** camera preview (mirrored), microphone level meter, microphone/camera
-  on/off, device pickers, who hosts it and how many people are in the call. **Join now** for the
-  host and admitted people; **Ask to join** with a waiting room; the waiting screen can be
-  cancelled.
+- **Before joining** (in the normal app layout, light or dark):
+  - Camera preview (mirrored), microphone and camera on/off (⌘D / ⌘E), and a setup check:
+    microphone, camera and speaker pickers with a working/off status, a microphone level bar, and
+    a speaker test sound (where the browser can pick a speaker). Try again after a device error.
+  - The meeting's title, host and description, and its settings (waiting room, presenting, locked).
+  - Who is in the call: avatars and names for the host and admitted people; others see only the count.
+  - **Join now** for the host and admitted people; **Ask to join** when there is a waiting room. The waiting screen can be cancelled.
+  - For the host, before joining:
+    - people asking to join (Admit / Deny / Admit all);
+    - the invite link and code with Copy and the share sheet;
+    - waiting room, lock and "everyone can present" switches;
+    - edit the name and description;
+    - end the meeting.
 - **In the call:**
   - Grid that resizes with the number of people; a **spotlight** when someone presents (screen
     large, cameras in a side strip); pin any tile; speaking outline; muted-microphone and host
