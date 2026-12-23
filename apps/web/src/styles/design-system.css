@@ -3838,6 +3838,110 @@
   width: 100%;
 }
 
+/* ---------- analytics ---------- */
+.sl-app .sl-range {
+  display: inline-grid;
+  grid-template-columns: repeat(3, auto);
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.sl-app .sl-range button {
+  padding: 0 14px;
+}
+.sl-ph-title.sl-ph-title-md {
+  font-size: 40px;
+}
+.sl-metric-row {
+  margin-bottom: 6px;
+}
+.sl-app .sl-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--border);
+  background: var(--card);
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.sl-app .sl-metric:hover {
+  border-color: var(--border-strong);
+}
+.sl-app .sl-metric.on {
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px var(--text);
+}
+.sl-metric .sl-stile-foot {
+  display: block;
+}
+.sl-chart-card {
+  padding: 14px 14px 6px;
+}
+.sl-app .sl-chart-card .sl-chart-caption {
+  margin: 0 0 10px 2px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.sl-an-streams {
+  margin-top: 22px;
+}
+.sl-app .sl-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+.sl-app .sl-sort:hover,
+.sl-app .sl-sort.on {
+  color: var(--text);
+}
+.sl-an-stream {
+  display: grid;
+  gap: 2px;
+  min-width: 220px;
+}
+.sl-an-stream b {
+  font-weight: 450;
+}
+.sl-an-stream:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sl-an-stream small {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.sl-an-share {
+  display: inline-grid;
+  justify-items: end;
+  gap: 4px;
+  min-width: 90px;
+}
+.sl-an-share i {
+  display: block;
+  width: 90px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.sl-an-share i b {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--live);
+}
+
 /* ---------- stream manager ---------- */
 .sl-mgr-blocked {
   max-width: 520px;

@@ -14,6 +14,36 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — Creator Studio redesign, part 3: analytics
+
+- **Type:** UI (web) and feature (client only; no API changes)
+- **Status:** Implemented. Checked with screenshots and a CSV download. Branch `Shikhar/creator-studio`.
+- **Changes made in this task:**
+  - **Overview** (`studio/analytics/page.tsx`, rewritten):
+    - Page header with a 7 days / 30 days / All time switch (30 days by default) and **Download CSV**: one row per day, then one row per stream.
+    - **Metric tiles** (watch time, peak viewers, chat messages, new followers) select the chart. Each shows the change **vs the previous 7 or 30 days**, worked out from the all-time daily series (`GET /analytics/overview?range=all`, up to 365 days).
+    - The chart uses the live accent.
+    - **Audience and broadcasts:** unique viewers, average watch time, time live, reconnects.
+    - **Insights:** best day, top stream, watch time per broadcast, chat per viewer, follower conversion.
+    - **Streams in this period:** sortable columns, each stream's share of watch time as a bar, and links to the detail page.
+  - **Stream detail** (`studio/analytics/[id]/page.tsx`, rewritten):
+    - Header with links to All analytics, **Watch replay** (when a ready recording of the stream exists), Stream manager, and **CSV** (one row per minute).
+    - Tiles: peak (with its time), unique viewers, watch time, chat.
+    - Viewers-per-minute and chat-per-minute charts.
+    - **Moments:** peak audience, busiest chat minute, new followers with the share of viewers.
+    - **Connection:** drops and when they happened, average watch time.
+  - **`components/studio/kit.tsx`:** `downloadCsv` (quotes fields when needed); `minutesText` shows "<1 min" for fractions.
+  - **`styles/design-system.css`:** `.sl-range`, `.sl-metric`, `.sl-chart-card`, `.sl-sort`, `.sl-an-*`.
+- **Validation:**
+  - `pnpm typecheck` and `pnpm lint` pass; Prettier applied.
+  - **Screenshots:** overview and detail (light, 1440px); overview in dark at 1024px.
+  - **CSV:** the download in headless Chrome produced `streamline-analytics-30d.csv`, with the daily rows and the three test streams.
+  - "Watch replay" appears on the stream that has a ready recording.
+- **Known limitations:**
+  - "Vs previous period" is not shown for All time.
+  - Insights are worked out from the loaded range only.
+  - The old analytics rules in `app.css` (`.sl-metric-tab*`, `.sl-chart-panel`, `.sl-analytics*`) are now unused.
+
 ### 2026-12-23 — Stream manager: chat fixed in this worktree, cleaner chat controls
 
 - **Type:** Dev environment and UI (web)

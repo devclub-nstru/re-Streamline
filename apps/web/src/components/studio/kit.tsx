@@ -5,6 +5,7 @@ import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 
 /** "45 min", "3.2 h", "18 h". */
 export function minutesText(n: number): string {
+  if (n > 0 && n < 1) return '<1 min';
   if (n < 60) return `${Math.round(n)} min`;
   const h = n / 60;
   return h < 10 ? `${h.toFixed(1)} h` : `${Math.round(h)} h`;
@@ -110,4 +111,21 @@ export function StatTile({
       {spark && <Sparkline values={spark} />}
     </div>
   );
+}
+
+/** Saves rows as a CSV file (quoted where needed; an empty row is a blank line). */
+export function downloadCsv(filename: string, rows: (string | number)[][]) {
+  const cell = (v: string | number) => {
+    const s = String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = rows.map((r) => r.map(cell).join(',')).join('\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
