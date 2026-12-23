@@ -282,6 +282,23 @@ not saved.
     badge and a toast for new messages.
   - Copy-invite button, elapsed time, a "you are the only one here" hint and a reconnecting
     banner.
+- **Accessories (⋮⋮⋮ button, top right):** extras for the call. **Music** is available now;
+  Whiteboard, Timer, Polls, Watch together and Notes are shown as coming soon.
+- **Music: free music everyone hears** ([ADR-0015](../decisions/0015-meeting-accessories-music.md)):
+  - No sign-in or setup. Songs come from the free [Audius](https://audius.co) catalog
+    (independent artists). Each person's browser streams the same song at the same moment; the
+    music never goes through the call.
+  - **Add songs:** search, or browse mood tabs (Trending, Lo-fi, Chill, Electronic, House,
+    Hip-hop, Jazz, Ambient).
+  - Whoever starts the first song is the **DJ**: play/pause, next, play a queued song now,
+    stop, and **Who controls** (only the DJ, or everyone). Anyone can add songs and **vote**
+    them up; people remove their own songs, the DJ any. Songs play in vote order.
+  - **For me:** "Play music for me" (on by default; turning it off mutes only you), my volume,
+    and **lower music when people talk** (to a quarter while someone else speaks).
+  - Header chip with the song and how many are listening ("Tap to hear the music" if the
+    browser blocked sound); a toast "<name> started music"; a **DJ** badge on the DJ's tile;
+    listener avatars in the panel; a link to each song on Audius.
+  - If the DJ leaves, anyone can **take over**; the host can take over at any time.
 - **Host controls:** admit or deny (toast with **Admit**, or the People panel; **Admit all**),
   mute someone's microphone, remove someone (they cannot rejoin), **lock** the meeting, turn the
   waiting room and guest screen sharing on or off during the call, **end the meeting for

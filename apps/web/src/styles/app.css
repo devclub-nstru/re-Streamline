@@ -10933,3 +10933,571 @@ a.sl-vod-chip:hover {
     opacity: 1;
   }
 }
+
+/* ---------- meeting accessories + music (ADR-0015) ---------- */
+.sl-meet-acc-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--soft);
+  color: var(--text);
+  cursor: pointer;
+}
+.sl-meet-acc-btn:hover,
+.sl-meet-acc-btn[data-state='open'] {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.sl-meet-acc-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--soft);
+}
+.sl-meet-acc {
+  display: grid;
+  gap: 12px;
+  padding: 8px;
+}
+.sl-meet-acc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sl-meet-acc-head b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.sl-meet-acc-head span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.sl-meet-acc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.sl-meet-acc-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 6px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+.sl-meet-acc-tile b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.sl-meet-acc-tile small {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.sl-meet-acc-tile.on {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: var(--primary-soft);
+  cursor: pointer;
+  outline: none;
+}
+.sl-meet-acc-tile.on:hover,
+.sl-meet-acc-tile.on[data-highlighted] {
+  border-color: var(--primary);
+}
+.sl-meet-acc-tile.soon {
+  opacity: 0.6;
+}
+.sl-meet-acc-ic {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--hover);
+  color: var(--text-muted);
+}
+.sl-meet-acc-ic.music {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.sl-meet-acc-new {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sl-meet-acc-note {
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* now playing, in the header */
+.sl-meet-np {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 340px;
+  height: 42px;
+  padding: 0 14px 0 6px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--soft);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.sl-meet-np:hover {
+  background: var(--hover);
+}
+.sl-meet-np-text {
+  display: grid;
+  min-width: 0;
+  text-align: left;
+}
+.sl-meet-np-text b,
+.sl-meet-np-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sl-meet-np-text b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.sl-meet-np-text small {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.sl-meet-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+  flex: none;
+}
+.sl-meet-eq i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--primary);
+  transform-origin: bottom;
+  animation: sl-meet-eq 0.9s ease-in-out infinite;
+}
+.sl-meet-eq i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.sl-meet-eq i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+.sl-meet-eq i:nth-child(4) {
+  animation-delay: -0.15s;
+}
+@keyframes sl-meet-eq {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-meet-eq i {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+}
+.sl-meet-art {
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  object-fit: cover;
+  flex: none;
+  background: var(--hover);
+  color: var(--text-muted);
+}
+.sl-meet-tile-music {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #5fe0bf;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+/* music panel */
+.sl-meet-music {
+  gap: 14px;
+  padding: 0 14px 16px;
+}
+.sl-meet-music-sec {
+  display: grid;
+  gap: 8px;
+}
+.sl-meet-music-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sl-meet-music-h {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.sl-meet-music-p {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sl-meet-music-fine {
+  color: var(--text-subtle);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.sl-meet-music-warn {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  color: color-mix(in srgb, var(--amber) 70%, var(--text));
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.sl-app .sl-meet-music-vol .sl-input {
+  flex: 1;
+  height: 36px;
+  min-width: 0;
+}
+.sl-meet-music-vol {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.sl-meet-music-vol > span {
+  width: 92px;
+  flex: none;
+}
+.sl-meet-music-vol input[type='range'] {
+  flex: 1;
+  accent-color: var(--primary);
+}
+.sl-meet-music-now {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--soft);
+}
+.sl-meet-music-track {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.sl-meet-music-kicker {
+  color: var(--primary) !important;
+  font-size: 11px !important;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.sl-meet-q-text {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.sl-meet-q-text b,
+.sl-meet-q-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sl-meet-q-text b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.sl-meet-q-text small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.sl-meet-music-progress {
+  display: grid;
+  gap: 4px;
+}
+.sl-meet-music-progress > span {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.sl-meet-music-progress i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+.sl-meet-music-progress small {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-subtle);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.sl-meet-music-ctl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.sl-meet-music-play {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-ink);
+  cursor: pointer;
+}
+.sl-meet-music-play:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.sl-meet-music-empty {
+  justify-items: center;
+  padding: 16px 10px;
+  border-radius: 18px;
+  background: var(--soft);
+  text-align: center;
+}
+.sl-meet-music-empty small {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.sl-meet-music-empty-ic {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.sl-meet-add {
+  display: grid;
+  gap: 6px;
+}
+.sl-meet-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--card);
+  color: var(--text-subtle);
+}
+.sl-meet-search:focus-within {
+  border-color: var(--primary);
+}
+.sl-meet-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.sl-meet-results,
+.sl-meet-queue {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sl-meet-results {
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  max-height: 380px;
+  overflow-y: auto;
+}
+.sl-meet-results li,
+.sl-meet-queue li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px;
+  border-radius: 10px;
+}
+.sl-meet-results li:hover,
+.sl-meet-queue li:hover {
+  background: var(--hover);
+}
+.sl-meet-vote {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  flex: none;
+}
+.sl-meet-vote.on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.sl-meet-music .sl-meet-end {
+  justify-self: start;
+}
+@media (max-width: 1100px) {
+  .sl-meet-np {
+    max-width: 220px;
+  }
+}
+@media (max-width: 760px) {
+  .sl-meet-np-text small,
+  .sl-meet-np .sl-meet-eq {
+    display: none;
+  }
+  .sl-meet-np {
+    max-width: 150px;
+  }
+}
+
+.sl-meet-np.blocked {
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 50%, transparent);
+}
+.sl-meet-np.blocked .sl-meet-np-text b,
+.sl-meet-np-tap {
+  color: var(--primary);
+}
+.sl-meet-np-tap {
+  flex: none;
+}
+.sl-meet-tap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sl-meet-moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sl-meet-mood {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.sl-meet-mood:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.sl-meet-mood.on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.sl-meet-search-clear {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+}
+.sl-meet-search-clear:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sl-meet-results-skel {
+  display: grid;
+  gap: 6px;
+}
+.sl-meet-results li.playing {
+  background: var(--primary-soft);
+}
+.sl-meet-row-now {
+  flex: none;
+  padding: 0 8px;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sl-meet-music-credit {
+  color: var(--text-subtle);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.sl-meet-music-credit a {
+  color: var(--text-muted);
+  text-decoration: underline;
+}
