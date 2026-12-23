@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChartNoAxesColumn,
+  ChevronRight,
   Clapperboard,
   Copy,
+  ExternalLink,
   ImageUp,
   Images,
   KeyRound,
@@ -19,7 +21,30 @@ import { useSession } from '@/lib/session';
 import { Skeleton, toast, useConfirm } from '@/components/app/primitives';
 import { PresetPicker } from '@/components/app/PresetPicker';
 import { BANNER_PRESETS } from '@/lib/presets';
-import { Card, Row, errText } from './shared';
+import { Box, Group, Pill, Row, errText, fmtDate } from './shared';
+
+const STUDIO: [string, string, string, ReactNode][] = [
+  ['/studio', 'Dashboard', 'Your channel at a glance', <LayoutDashboard key="d" size={17} />],
+  ['/studio/streams', 'Streams', 'Create, schedule and manage', <Video key="s" size={17} />],
+  [
+    '/studio/recordings',
+    'Recordings',
+    'Publish or hide replays',
+    <Clapperboard key="r" size={17} />
+  ],
+  [
+    '/studio/analytics',
+    'Analytics',
+    'Viewers and watch time',
+    <ChartNoAxesColumn key="a" size={17} />
+  ],
+  ['/studio/moderation', 'Moderation', 'Chat rules, team, bans', <ShieldCheck key="m" size={17} />]
+];
+
+const copy = (text: string, msg: string) => {
+  void navigator.clipboard?.writeText(text);
+  toast.success(msg);
+};
 
 export function ChannelSection() {
   const qc = useQueryClient();
@@ -72,76 +97,77 @@ export function ChannelSection() {
 
   return (
     <>
-      <Card title="Your channel">
-        <Row title="Channel link" desc="Share it so people can follow you.">
-          <div className="sl-copy sl-set-copy">
-            <code>{channelUrl.replace(/^https?:\/\//, '')}</code>
+      <Group
+        id="channel-link"
+        title="Channel link"
+        desc="Share it so people can find and follow you."
+      >
+        <div className="sl-sg-inline">
+          <code className="sl-sg-code">{channelUrl.replace(/^https?:\/\//, '')}</code>
+          <button
+            type="button"
+            className="sl-btn"
+            onClick={() => copy(channelUrl, 'Channel link copied.')}
+          >
+            <Copy size={15} /> Copy
+          </button>
+          <Link href={`/channel/${user.username}`} className="sl-btn">
+            <ExternalLink size={15} /> Open
+          </Link>
+        </div>
+      </Group>
+
+      <Group
+        id="banner"
+        title="Banner"
+        desc="Shown across the top of your channel. Pick one of ours or upload a wide image: 2560 × 420 works best, PNG, JPEG or WebP up to 6 MB."
+      >
+        <div className="sl-sg-banner">
+          {user.bannerUrl ? (
+            <img src={user.bannerUrl} alt="Current banner" />
+          ) : (
+            <span>No banner yet</span>
+          )}
+        </div>
+        <div className="sl-sg-btns">
+          <label className={`sl-btn sl-btn-sm${uploading ? ' is-disabled' : ''}`}>
+            <ImageUp size={15} /> {uploading ? 'Uploading…' : user.bannerUrl ? 'Replace' : 'Upload'}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              disabled={uploading}
+              onChange={(e) => {
+                void onBanner(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="sl-btn sl-btn-sm"
+            onClick={() => setGallery(true)}
+            disabled={uploading}
+          >
+            <Images size={15} /> Choose a banner
+          </button>
+          {user.bannerUrl && (
             <button
               type="button"
-              className="sl-btn sl-btn-sm"
-              onClick={() => {
-                void navigator.clipboard?.writeText(channelUrl);
-                toast.success('Channel link copied.');
+              className="sl-btn sl-btn-sm sl-btn-quiet"
+              onClick={async () => {
+                try {
+                  setUser(await api.account.removeBanner());
+                  toast.success('Banner removed.');
+                } catch (err) {
+                  toast.error(errText(err));
+                }
               }}
             >
-              <Copy size={14} /> Copy
+              Remove
             </button>
-          </div>
-        </Row>
-        <Row
-          title="Banner"
-          desc="Shown across the top of your channel. Pick one of ours, or upload a wide image (2560 × 420 works best; PNG, JPEG or WebP up to 6 MB)."
-        >
-          <div className="sl-set-banner">
-            <div className="sl-set-banner-preview">
-              {user.bannerUrl ? (
-                <img src={user.bannerUrl} alt="Current banner" />
-              ) : (
-                <span>No banner</span>
-              )}
-            </div>
-            <div className="sl-row" style={{ gap: 8 }}>
-              <label className={`sl-btn sl-btn-sm${uploading ? ' is-disabled' : ''}`}>
-                <ImageUp size={14} />{' '}
-                {uploading ? 'Uploading…' : user.bannerUrl ? 'Change' : 'Upload'}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  hidden
-                  disabled={uploading}
-                  onChange={(e) => {
-                    void onBanner(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm"
-                onClick={() => setGallery(true)}
-                disabled={uploading}
-              >
-                <Images size={14} /> Choose a banner
-              </button>
-              {user.bannerUrl && (
-                <button
-                  type="button"
-                  className="sl-btn sl-btn-sm"
-                  onClick={async () => {
-                    try {
-                      setUser(await api.account.removeBanner());
-                      toast.success('Banner removed.');
-                    } catch (err) {
-                      toast.error(errText(err));
-                    }
-                  }}
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-          </div>
-        </Row>
+          )}
+        </div>
         <PresetPicker
           open={gallery}
           onOpenChange={setGallery}
@@ -149,99 +175,85 @@ export function ChannelSection() {
           description="Shown across the top of your channel page."
           presets={BANNER_PRESETS}
           shape="banner"
-          onPick={(file) => onBanner(file)}
+          onPick={(f) => onBanner(f)}
         />
-        <div className="sl-set-tiles">
-          {(
-            [
-              [
-                '/studio',
-                'Dashboard',
-                'Your channel at a glance',
-                <LayoutDashboard key="d" size={18} />
-              ],
-              [
-                '/studio/streams',
-                'Streams',
-                'Create, schedule and manage',
-                <Video key="s" size={18} />
-              ],
-              [
-                '/studio/recordings',
-                'Recordings',
-                'Publish or hide replays',
-                <Clapperboard key="r" size={18} />
-              ],
-              [
-                '/studio/analytics',
-                'Analytics',
-                'Viewers and watch time',
-                <ChartNoAxesColumn key="a" size={18} />
-              ],
-              [
-                '/studio/moderation',
-                'Moderation',
-                'Chat rules, team, bans',
-                <ShieldCheck key="m" size={18} />
-              ]
-            ] as const
-          ).map(([href, title, sub, icon]) => (
-            <Link key={href} href={href} className="sl-set-tile">
-              <span className="sl-set-tile-ic">{icon}</span>
-              <span>
+      </Group>
+
+      <Group
+        id="stream-key"
+        title="Stream key"
+        desc="Used by OBS and other streaming software. Going live from your browser doesn't need it. Treat it like a password."
+        aside={
+          <Link href="/docs/going-live#software" target="_blank" className="sl-sg-link-out">
+            How to set up OBS <ExternalLink size={13} />
+          </Link>
+        }
+      >
+        {isLoading ? (
+          <Skeleton height={64} radius={14} />
+        ) : (
+          <Box flush tone={revealed ? 'warn' : undefined}>
+            {revealed ? (
+              <div className="sl-sg-reveal">
+                <b>Copy your new key now. It won&apos;t be shown again.</b>
+                <div className="sl-sg-inline">
+                  <code className="sl-sg-code">{revealed}</code>
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-primary"
+                    onClick={() => copy(revealed, 'Stream key copied.')}
+                  >
+                    <Copy size={15} /> Copy key
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <Row
+                icon={<KeyRound size={17} />}
+                title={
+                  key?.exists ? (
+                    <>
+                      Key starting <code>{key.prefix}…</code> <Pill tone="ok">Active</Pill>
+                    </>
+                  ) : (
+                    'No stream key yet'
+                  )
+                }
+                desc={
+                  key?.exists
+                    ? key.rotatedAt
+                      ? `Created ${fmtDate(key.rotatedAt)}`
+                      : 'Created when you set up your channel'
+                    : 'Generate one to stream from OBS or another encoder.'
+                }
+              >
+                <button type="button" className="sl-btn sl-btn-sm" onClick={() => void rotate()}>
+                  {key?.exists ? 'Generate new key' : 'Generate key'}
+                </button>
+              </Row>
+            )}
+          </Box>
+        )}
+      </Group>
+
+      <Group
+        id="studio"
+        title="Creator Studio"
+        desc="Everything else about your channel lives in Studio."
+      >
+        <Box flush>
+          {STUDIO.map(([href, title, sub, icon]) => (
+            <Link key={href} href={href} className="sl-sg-row sl-sg-row-link">
+              <span className="sl-sg-row-ic">{icon}</span>
+              <span className="sl-sg-row-text">
                 <b>{title}</b>
                 <small>{sub}</small>
               </span>
+              <ChevronRight size={16} className="sl-sg-row-go" />
             </Link>
           ))}
-        </div>
-      </Card>
-
-      <Card
-        title="Stream key"
-        desc="Used by OBS and other streaming software. Going live from your browser doesn't need it. Treat it like a password."
-      >
-        {isLoading ? (
-          <Skeleton height={60} radius={12} />
-        ) : revealed ? (
-          <div className="sl-copy sl-set-copy">
-            <code>{revealed}</code>
-            <button
-              type="button"
-              className="sl-btn sl-btn-sm"
-              onClick={() => {
-                void navigator.clipboard?.writeText(revealed);
-                toast.success('Stream key copied.');
-              }}
-            >
-              <Copy size={14} /> Copy
-            </button>
-          </div>
-        ) : (
-          <p style={{ margin: 0 }}>
-            {key?.exists ? (
-              <>
-                Current key starts with <code>{key.prefix}…</code>
-                {key.rotatedAt ? ` · created ${new Date(key.rotatedAt).toLocaleDateString()}` : ''}
-              </>
-            ) : (
-              'You don’t have a stream key yet.'
-            )}
-          </p>
-        )}
-        <div className="sl-row" style={{ gap: 8 }}>
-          <button type="button" className="sl-btn sl-btn-sm" onClick={() => void rotate()}>
-            <KeyRound size={14} /> {key?.exists ? 'Generate new key' : 'Generate key'}
-          </button>
-          <Link
-            href="/docs/going-live#software"
-            className="sl-btn sl-btn-sm sl-btn-quiet"
-            target="_blank"
-          >
-            How to set up OBS
-          </Link>
-        </div>
-      </Card>
+        </Box>
+      </Group>
     </>
   );
 }

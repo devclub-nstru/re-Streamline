@@ -1,12 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode
+} from 'react';
 import {
   RoomAudioRenderer,
   StartAudio,
   VideoTrack,
   isTrackReference,
   useChat,
+  useConnectionQualityIndicator,
   useConnectionState,
   useDataChannel,
   useIsMuted,
@@ -16,31 +26,48 @@ import {
   useMediaDeviceSelect,
   useParticipants,
   useRoomContext,
+  useSpeakingParticipants,
   useTracks,
   type TrackReferenceOrPlaceholder
 } from '@livekit/components-react';
-import { ConnectionState, Track, type Participant } from 'livekit-client';
+import {
+  ConnectionQuality,
+  ConnectionState,
+  RoomEvent,
+  Track,
+  type Participant
+} from 'livekit-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check,
   ChevronUp,
+  Clock,
   Copy,
   Crown,
   EllipsisVertical,
+  Expand,
+  Hand,
+  Info,
+  Keyboard,
+  LayoutGrid,
   Lock,
   MessageSquare,
   Mic,
   MicOff,
+  Minimize,
   MonitorUp,
   MonitorX,
   PhoneOff,
   Pin,
   PinOff,
   SendHorizontal,
+  Settings,
   Share2,
   ShieldCheck,
   Smile,
+  Sparkles,
   UserMinus,
+  UserRoundX,
   Users,
   Video,
   VideoOff,
@@ -51,13 +78,15 @@ import type { MeetingDTO, MeetingJoinRequestDTO } from '@streamline/types';
 import { api, ApiError } from '@/lib/api';
 import { gridColumns, meetingLink } from '@/lib/meetings';
 import { Avatar } from '@/components/app/ui';
-import { Logo } from '@/components/Logo';
-import { ShareDialog } from './MeetingDialogs';
+import { StreamlineSymbol } from '@/components/Logo';
+import { ShareDialog, copyText } from './MeetingDialogs';
+import { loadChoices, saveChoices } from './PreJoin';
 import {
   Menu,
   MenuItem,
   MenuLabel,
   MenuSeparator,
+  Modal,
   Tip,
   useConfirm
 } from '@/components/app/primitives';
@@ -91,6 +120,10 @@ const errText = (err: unknown, fallback: string) =>
 /** TrackSource.SCREEN_SHARE in the LiveKit protocol. An empty list allows every source. */
 const SOURCE_SCREEN_SHARE = 3;
 
+const isTyping = (e: KeyboardEvent) =>
+  /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '') ||
+  (e.target as HTMLElement)?.isContentEditable;
+
 function useElapsed(since: string) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -114,6 +147,20 @@ function useWide() {
     return () => mq.removeEventListener('change', on);
   }, []);
   return wide;
+}
+
+function useFullscreen() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const sync = () => setOn(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  const toggle = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+  return { on, toggle };
 }
 
 /* ---------------- reactions (data messages, never stored) ---------------- */
@@ -150,6 +197,132 @@ function useReactions() {
   return { items, react };
 }
 
+/* ---------------- raised hands (data messages, never stored) ---------------- */
+
+type Hands = Map<string, number>;
+
+/**
+ * Raise and lower hands over the "hand" data topic: "1" raised, "0" lowered, "lower" sent
+ * by the host to one person. People who join later get the current state from each person
+ * with a raised hand.
+ */
+function useHands() {
+  const room = useRoomContext();
+  const [hands, setHands] = useState<Hands>(() => new Map());
+  const handsRef = useRef(hands);
+  handsRef.current = hands;
+  const mine = useRef(false);
+  const decoder = useMemo(() => new TextDecoder(), []);
+  const encode = (s: string) => new TextEncoder().encode(s);
+
+  const setFor = useCallback((identity: string, up: boolean) => {
+    setHands((m) => {
+      if (up === m.has(identity)) return m;
+      const next = new Map(m);
+      if (up) next.set(identity, Date.now());
+      else next.delete(identity);
+      return next;
+    });
+  }, []);
+
+  const { send } = useDataChannel('hand', (msg) => {
+    const text = decoder.decode(msg.payload);
+    if (text === 'lower') {
+      if (!mine.current) return;
+      mine.current = false;
+      setFor(room.localParticipant.identity, false);
+      void send(encode('0'), { reliable: true });
+      toast('The host lowered your hand');
+      return;
+    }
+    const from = msg.from;
+    if (!from) return;
+    if (text === '1' && !handsRef.current.has(from.identity))
+      toast(`${nameOf(from)} raised their hand`);
+    setFor(from.identity, text === '1');
+  });
+
+  // Late joiners learn about hands that are already up; leavers drop theirs.
+  useEffect(() => {
+    const joined = (p: Participant) => {
+      if (mine.current)
+        void send(encode('1'), { reliable: true, destinationIdentities: [p.identity] });
+    };
+    const left = (p: Participant) => setFor(p.identity, false);
+    room.on(RoomEvent.ParticipantConnected, joined);
+    room.on(RoomEvent.ParticipantDisconnected, left);
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, joined);
+      room.off(RoomEvent.ParticipantDisconnected, left);
+    };
+  }, [room, send, setFor]);
+
+  const toggleMine = useCallback(() => {
+    const up = !mine.current;
+    mine.current = up;
+    setFor(room.localParticipant.identity, up);
+    void send(encode(up ? '1' : '0'), { reliable: true });
+  }, [room, send, setFor]);
+
+  const lowerFor = useCallback(
+    (identity: string) => {
+      if (identity === room.localParticipant.identity) {
+        if (mine.current) toggleMine();
+        return;
+      }
+      setFor(identity, false);
+      void send(encode('lower'), { reliable: true, destinationIdentities: [identity] });
+    },
+    [room, send, setFor, toggleMine]
+  );
+
+  return {
+    hands,
+    mineUp: hands.has(room.localParticipant.identity),
+    toggleMine,
+    lowerFor
+  };
+}
+
+/* ---------------- small pieces ---------------- */
+
+function QualityBars({ participant }: { participant: Participant }) {
+  const { quality } = useConnectionQualityIndicator({ participant });
+  const level =
+    quality === ConnectionQuality.Excellent
+      ? 3
+      : quality === ConnectionQuality.Good
+        ? 2
+        : quality === ConnectionQuality.Poor
+          ? 1
+          : quality === ConnectionQuality.Lost
+            ? 0
+            : -1;
+  if (level < 0) return null;
+  const label = ['Connection lost', 'Poor connection', 'Good connection', 'Excellent connection'][
+    level
+  ];
+  return (
+    <span className={`sl-call-quality q${level}`} title={label} aria-label={label}>
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+function linkify(text: string): ReactNode[] {
+  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
+    /^https?:\/\//.test(part) ? (
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer">
+        {part}
+      </a>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    )
+  );
+}
+
 /* ---------------- tiles ---------------- */
 
 function Tile({
@@ -157,13 +330,19 @@ function Tile({
   meeting,
   pinned,
   onPin,
-  hostActions
+  hostActions,
+  hand,
+  mirrorSelf,
+  onLowerHand
 }: {
   trackRef: TrackReferenceOrPlaceholder;
   meeting: MeetingDTO;
   pinned: boolean;
   onPin: () => void;
   hostActions: boolean;
+  hand: boolean;
+  mirrorSelf: boolean;
+  onLowerHand: (identity: string) => void;
 }) {
   const p = trackRef.participant;
   const meta = metaOf(p);
@@ -177,42 +356,64 @@ function Tile({
 
   return (
     <div
-      className={`sl-meet-tile ${speaking && !screen ? 'speaking' : ''} ${screen ? 'screen' : ''}`}
+      className={`sl-call-tile ${speaking && !screen ? 'speaking' : ''} ${screen ? 'screen' : ''} ${hand && !screen ? 'hand' : ''}`}
     >
       {showVideo ? (
         <VideoTrack
           trackRef={trackRef}
-          className={isMe && !screen ? 'sl-meet-mirror' : undefined}
+          className={isMe && !screen && mirrorSelf ? 'sl-meet-mirror' : undefined}
         />
       ) : (
-        <div className="sl-meet-tile-off">
+        <div className="sl-call-tile-off">
           <Avatar name={meta.username} src={meta.avatarUrl} size={72} />
         </div>
       )}
-      <span className="sl-meet-tile-name">
+      <div className="sl-call-tile-top">
+        {hand && !screen ? (
+          <span className="sl-call-hand-badge">
+            <Hand size={13} /> Hand raised
+          </span>
+        ) : (
+          <span />
+        )}
+        {!screen && <QualityBars participant={p} />}
+      </div>
+      <span className="sl-call-tile-name">
         {!screen && (micMuted ? <MicOff size={13} className="muted" /> : <Mic size={13} />)}
         {screen && <MonitorUp size={13} />}
         {meta.host && !screen && <Crown size={12} className="host" aria-label="Host" />}
         {screen ? `${isMe ? 'You are' : `${name} is`} presenting` : isMe ? `${name} (you)` : name}
       </span>
-      <div className="sl-meet-tile-tools">
+      <div className="sl-call-tile-tools">
         <Tip label={pinned ? 'Unpin' : 'Pin to the main view'}>
           <button
             type="button"
-            className="sl-meet-tile-btn"
+            className="sl-call-tile-btn"
             onClick={onPin}
             aria-label={pinned ? 'Unpin' : `Pin ${name}`}
           >
             {pinned ? <PinOff size={15} /> : <Pin size={15} />}
           </button>
         </Tip>
-        {hostActions && !isMe && !screen && <HostMenu meeting={meeting} participant={p} />}
+        {hostActions && !isMe && !screen && (
+          <HostMenu meeting={meeting} participant={p} hand={hand} onLowerHand={onLowerHand} />
+        )}
       </div>
     </div>
   );
 }
 
-function HostMenu({ meeting, participant }: { meeting: MeetingDTO; participant: Participant }) {
+function HostMenu({
+  meeting,
+  participant,
+  hand,
+  onLowerHand
+}: {
+  meeting: MeetingDTO;
+  participant: Participant;
+  hand: boolean;
+  onLowerHand: (identity: string) => void;
+}) {
   const confirm = useConfirm();
   const name = nameOf(participant);
   const mute = async () => {
@@ -241,9 +442,9 @@ function HostMenu({ meeting, participant }: { meeting: MeetingDTO; participant: 
   return (
     <Menu
       align="end"
-      width={200}
+      width={210}
       trigger={
-        <button type="button" className="sl-meet-tile-btn" aria-label={`Actions for ${name}`}>
+        <button type="button" className="sl-call-tile-btn" aria-label={`Actions for ${name}`}>
           <EllipsisVertical size={15} />
         </button>
       }
@@ -252,6 +453,11 @@ function HostMenu({ meeting, participant }: { meeting: MeetingDTO; participant: 
       <MenuItem icon={<MicOff size={15} />} onSelect={mute}>
         Mute microphone
       </MenuItem>
+      {hand && (
+        <MenuItem icon={<Hand size={15} />} onSelect={() => onLowerHand(participant.identity)}>
+          Lower hand
+        </MenuItem>
+      )}
       <MenuSeparator />
       <MenuItem icon={<UserMinus size={15} />} onSelect={remove} danger>
         Remove from meeting
@@ -260,11 +466,44 @@ function HostMenu({ meeting, participant }: { meeting: MeetingDTO; participant: 
   );
 }
 
-/* ---------------- stage: grid, or spotlight while someone presents ---------------- */
+/* ---------------- stage ---------------- */
 
-function Stage({ meeting, isHost }: { meeting: MeetingDTO; isHost: boolean }) {
+export type Layout = 'auto' | 'grid' | 'speaker';
+
+interface ViewOptions {
+  layout: Layout;
+  hideSelf: boolean;
+  videoOnly: boolean;
+  mirrorSelf: boolean;
+}
+
+function Stage({
+  meeting,
+  isHost,
+  view,
+  hands,
+  onLowerHand
+}: {
+  meeting: MeetingDTO;
+  isHost: boolean;
+  view: ViewOptions;
+  hands: Hands;
+  onLowerHand: (identity: string) => void;
+}) {
   const wide = useWide();
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
+  // Grid tiles stay 16:9: size them from the space available.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) =>
+      setBox({ w: e.contentRect.width, h: e.contentRect.height })
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const tracks = useTracks(
     [
       { source: Track.Source.Camera, withPlaceholder: true },
@@ -273,13 +512,36 @@ function Stage({ meeting, isHost }: { meeting: MeetingDTO; isHost: boolean }) {
     { onlySubscribed: false }
   );
   const keyOf = (t: TrackReferenceOrPlaceholder) => `${t.participant.identity}:${t.source}`;
-  const screens = tracks.filter((t) => t.source === Track.Source.ScreenShare);
-  const cameras = tracks.filter((t) => t.source === Track.Source.Camera);
 
-  const pinned = pinnedKey ? tracks.find((t) => keyOf(t) === pinnedKey) : undefined;
-  // A new screen share takes the main view unless someone is pinned.
-  const focus = pinned ?? screens[0];
-  const others = focus ? tracks.filter((t) => keyOf(t) !== keyOf(focus)) : cameras;
+  // Speaker view follows whoever spoke last (other people first), and stays on them.
+  const speakingNow = useSpeakingParticipants();
+  const [lastSpeaker, setLastSpeaker] = useState<string | null>(null);
+  useEffect(() => {
+    const pick = speakingNow.find((p) => !p.isLocal) ?? speakingNow[0];
+    if (pick) setLastSpeaker(pick.identity);
+  }, [speakingNow]);
+
+  const screens = tracks.filter((t) => t.source === Track.Source.ScreenShare);
+  let cameras = tracks.filter((t) => t.source === Track.Source.Camera);
+  if (view.hideSelf && cameras.length > 1) cameras = cameras.filter((t) => !t.participant.isLocal);
+  if (view.videoOnly) {
+    const withVideo = cameras.filter((t) => isTrackReference(t) && !t.publication.isMuted);
+    if (withVideo.length > 0) cameras = withVideo;
+  }
+  const visible = [...screens, ...cameras];
+
+  const pinned = pinnedKey ? visible.find((t) => keyOf(t) === pinnedKey) : undefined;
+  const speakerTile =
+    cameras.find((t) => t.participant.identity === lastSpeaker) ??
+    cameras.find((t) => !t.participant.isLocal) ??
+    cameras[0];
+  const focus =
+    pinned ??
+    (view.layout === 'grid'
+      ? undefined
+      : (screens[0] ??
+        (view.layout === 'speaker' && cameras.length > 1 ? speakerTile : undefined)));
+  const rest = focus ? visible.filter((t) => keyOf(t) !== keyOf(focus)) : visible;
 
   const tile = (t: TrackReferenceOrPlaceholder) => (
     <Tile
@@ -289,32 +551,46 @@ function Stage({ meeting, isHost }: { meeting: MeetingDTO; isHost: boolean }) {
       pinned={pinnedKey === keyOf(t)}
       onPin={() => setPinnedKey((k) => (k === keyOf(t) ? null : keyOf(t)))}
       hostActions={isHost}
+      hand={hands.has(t.participant.identity)}
+      mirrorSelf={view.mirrorSelf}
+      onLowerHand={onLowerHand}
     />
   );
 
-  if (focus) {
-    return (
-      <div className="sl-meet-stage spotlight">
-        <div className="sl-meet-focus">{tile(focus)}</div>
-        {others.length > 0 && <div className="sl-meet-strip">{others.map(tile)}</div>}
-      </div>
-    );
-  }
-  const cols = gridColumns(cameras.length, wide);
+  const cols = gridColumns(rest.length, wide);
+  const rows = Math.max(1, Math.ceil(rest.length / cols));
+  const GAP = 10;
+  const tileW = Math.max(
+    0,
+    Math.floor(
+      Math.min((box.w - GAP * (cols - 1)) / cols, ((box.h - GAP * (rows - 1)) / rows) * (16 / 9))
+    )
+  );
   return (
-    <div
-      className="sl-meet-stage grid"
-      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-      data-count={cameras.length}
-    >
-      {cameras.map(tile)}
+    <div className="sl-call-stage-box" ref={boxRef}>
+      {focus ? (
+        <div className="sl-call-stage spotlight">
+          <div className="sl-call-focus">{tile(focus)}</div>
+          {rest.length > 0 && <div className="sl-call-strip">{rest.map(tile)}</div>}
+        </div>
+      ) : (
+        <div
+          className="sl-call-stage grid"
+          style={{ gridTemplateColumns: `repeat(${cols}, ${tileW || 1}px)` }}
+          data-count={rest.length}
+        >
+          {rest.map(tile)}
+        </div>
+      )}
     </div>
   );
 }
 
-/* ---------------- side panels ---------------- */
+/* ---------------- side panel ---------------- */
 
-function SettingRow({
+type Panel = 'people' | 'chat' | 'info' | null;
+
+function SwitchRow({
   label,
   hint,
   checked,
@@ -326,8 +602,8 @@ function SettingRow({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="sl-meet-setting">
-      <span>
+    <label className="sl-lobby-switch">
+      <span className="sl-lobby-switch-text">
         <b>{label}</b>
         <small>{hint}</small>
       </span>
@@ -345,15 +621,20 @@ function PeoplePanel({
   meeting,
   isHost,
   requests,
+  hands,
+  onLowerHand,
   onMeeting
 }: {
   meeting: MeetingDTO;
   isHost: boolean;
   requests: MeetingJoinRequestDTO[];
+  hands: Hands;
+  onLowerHand: (identity: string) => void;
   onMeeting: (m: MeetingDTO) => void;
 }) {
   const participants = useParticipants();
   const qc = useQueryClient();
+  const [filter, setFilter] = useState('');
   const refreshRequests = () =>
     qc.invalidateQueries({ queryKey: ['meeting', meeting.code, 'requests'] });
 
@@ -382,75 +663,155 @@ function PeoplePanel({
       toast.error(errText(err, 'Could not change the setting'));
     }
   };
+  const muteEveryone = async () => {
+    const targets = participants.filter((p) => !p.isLocal && p.isMicrophoneEnabled);
+    if (targets.length === 0) {
+      toast('Everyone is already muted');
+      return;
+    }
+    const results = await Promise.allSettled(
+      targets.map((p) => api.meetings.mute(meeting.code, p.identity))
+    );
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed) toast.error(`Could not mute ${failed} ${failed === 1 ? 'person' : 'people'}`);
+    else toast(`Muted ${targets.length} ${targets.length === 1 ? 'person' : 'people'}`);
+  };
+
+  // Raised hands first (in the order they went up), then the host, then everyone else.
+  const q = filter.trim().toLowerCase();
+  const sorted = [...participants]
+    .filter((p) => !q || nameOf(p).toLowerCase().includes(q) || metaOf(p).username.includes(q))
+    .sort((a, b) => {
+      const ha = hands.get(a.identity) ?? Infinity;
+      const hb = hands.get(b.identity) ?? Infinity;
+      if (ha !== hb) return ha - hb;
+      return Number(metaOf(b).host) - Number(metaOf(a).host);
+    });
+  const raisedCount = participants.filter((p) => hands.has(p.identity)).length;
 
   return (
-    <div className="sl-meet-panel-body">
+    <div className="sl-call-panel-body">
       {isHost && requests.length > 0 && (
-        <section className="sl-meet-requests">
-          <div className="sl-meet-panel-sub">
-            <span>Waiting to join ({requests.length})</span>
+        <section className="sl-sec">
+          <h3 className="sl-sec-head">
+            <span className="sl-lobby-asking-dot" /> Waiting to join
+            <span className="sl-sec-count">{requests.length}</span>
             {requests.length > 1 && (
-              <button type="button" className="sl-linkish" onClick={admitAll}>
+              <button
+                type="button"
+                className="sl-btn sl-btn-sm sl-lobby-admit-all"
+                onClick={admitAll}
+              >
                 Admit all
               </button>
             )}
+          </h3>
+          <div className="sl-sec-card">
+            {requests.map((r) => (
+              <div key={r.user.id} className="sl-rowlist-item">
+                <Avatar name={r.user.username} src={r.user.avatarUrl} size={30} />
+                <span className="sl-rowlist-body">
+                  <b>{r.user.displayName || r.user.username}</b>
+                  <small>@{r.user.username}</small>
+                </span>
+                <button
+                  type="button"
+                  className="sl-btn sl-btn-sm"
+                  onClick={() => answer(r.user.id, false)}
+                >
+                  Deny
+                </button>
+                <button
+                  type="button"
+                  className="sl-btn sl-btn-sm sl-btn-primary"
+                  onClick={() => answer(r.user.id, true)}
+                >
+                  Admit
+                </button>
+              </div>
+            ))}
           </div>
-          {requests.map((r) => (
-            <div key={r.user.id} className="sl-meet-person">
-              <Avatar name={r.user.username} src={r.user.avatarUrl} size={32} />
-              <span className="sl-meet-person-name">
-                <b>{r.user.displayName || r.user.username}</b>
-                <small>@{r.user.username}</small>
-              </span>
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm sl-btn-quiet"
-                onClick={() => answer(r.user.id, false)}
-              >
-                Deny
-              </button>
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm sl-btn-primary"
-                onClick={() => answer(r.user.id, true)}
-              >
-                Admit
-              </button>
-            </div>
-          ))}
         </section>
       )}
 
-      <div className="sl-meet-panel-sub">
-        <span>In the call ({participants.length})</span>
-      </div>
-      {participants.map((p) => (
-        <PersonRow key={p.identity} p={p} meeting={meeting} isHost={isHost} />
-      ))}
+      <section className="sl-sec">
+        <h3 className="sl-sec-head">
+          <Users size={16} /> In the call
+          <span className="sl-sec-count">{participants.length}</span>
+          {raisedCount > 0 && (
+            <span className="sl-call-raised-count">
+              <Hand size={13} /> {raisedCount}
+            </span>
+          )}
+        </h3>
+        {participants.length > 5 && (
+          <label className="sl-call-filter">
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Find someone"
+              aria-label="Find someone in the call"
+            />
+          </label>
+        )}
+        <div className="sl-sec-card">
+          {sorted.map((p) => (
+            <PersonRow
+              key={p.identity}
+              p={p}
+              meeting={meeting}
+              isHost={isHost}
+              hand={hands.has(p.identity)}
+              onLowerHand={onLowerHand}
+            />
+          ))}
+          {sorted.length === 0 && <p className="sl-call-empty">Nobody matches “{filter}”</p>}
+        </div>
+        {isHost && participants.length > 1 && (
+          <div className="sl-call-host-actions">
+            <button type="button" className="sl-btn sl-btn-sm" onClick={() => void muteEveryone()}>
+              <MicOff size={14} /> Mute everyone
+            </button>
+            {raisedCount > 0 && (
+              <button
+                type="button"
+                className="sl-btn sl-btn-sm"
+                onClick={() =>
+                  participants.forEach((p) => hands.has(p.identity) && onLowerHand(p.identity))
+                }
+              >
+                <Hand size={14} /> Lower all hands
+              </button>
+            )}
+          </div>
+        )}
+      </section>
 
       {isHost && (
-        <section className="sl-meet-host-settings">
-          <div className="sl-meet-panel-sub">
-            <span>Host controls</span>
+        <section className="sl-sec">
+          <h3 className="sl-sec-head">
+            <ShieldCheck size={16} /> Host controls
+          </h3>
+          <div className="sl-sec-card">
+            <SwitchRow
+              label="Waiting room"
+              hint="New people ask to join"
+              checked={meeting.waitingRoom}
+              onChange={(v) => setting({ waitingRoom: v })}
+            />
+            <SwitchRow
+              label="Lock meeting"
+              hint="Nobody new can join or ask"
+              checked={meeting.locked}
+              onChange={(v) => setting({ locked: v })}
+            />
+            <SwitchRow
+              label="Everyone can present"
+              hint="Off: only you can share your screen"
+              checked={meeting.guestsCanShareScreen}
+              onChange={(v) => setting({ guestsCanShareScreen: v })}
+            />
           </div>
-          <SettingRow
-            label="Waiting room"
-            hint="New people ask to join"
-            checked={meeting.waitingRoom}
-            onChange={(v) => setting({ waitingRoom: v })}
-          />
-          <SettingRow
-            label="Lock meeting"
-            hint="Nobody new can join or ask"
-            checked={meeting.locked}
-            onChange={(v) => setting({ locked: v })}
-          />
-          <SettingRow
-            label="Everyone can share their screen"
-            hint="Off: only you can present"
-            checked={meeting.guestsCanShareScreen}
-            onChange={(v) => setting({ guestsCanShareScreen: v })}
-          />
         </section>
       )}
     </div>
@@ -460,31 +821,42 @@ function PeoplePanel({
 function PersonRow({
   p,
   meeting,
-  isHost
+  isHost,
+  hand,
+  onLowerHand
 }: {
   p: Participant;
   meeting: MeetingDTO;
   isHost: boolean;
+  hand: boolean;
+  onLowerHand: (identity: string) => void;
 }) {
   const meta = metaOf(p);
   const micMuted = useIsMuted({ participant: p, source: Track.Source.Microphone });
   const camMuted = useIsMuted({ participant: p, source: Track.Source.Camera });
   const speaking = useIsSpeaking(p);
   return (
-    <div className={`sl-meet-person ${speaking ? 'speaking' : ''}`}>
-      <Avatar name={meta.username} src={meta.avatarUrl} size={32} />
-      <span className="sl-meet-person-name">
+    <div className={`sl-rowlist-item sl-call-person ${speaking ? 'speaking' : ''}`}>
+      <Avatar name={meta.username} src={meta.avatarUrl} size={30} />
+      <span className="sl-rowlist-body">
         <b>
           {nameOf(p)}
           {p.isLocal && ' (you)'}
         </b>
         <small>{meta.host ? 'Host' : `@${meta.username}`}</small>
       </span>
-      <span className="sl-meet-person-state">
-        {camMuted ? <VideoOff size={15} /> : <Video size={15} />}
+      <span className="sl-call-person-state">
+        {hand && (
+          <span className="sl-call-hand-mini" title="Hand raised">
+            <Hand size={14} />
+          </span>
+        )}
+        {camMuted ? <VideoOff size={15} className="muted" /> : <Video size={15} />}
         {micMuted ? <MicOff size={15} className="muted" /> : <Mic size={15} />}
       </span>
-      {isHost && !p.isLocal && <HostMenu meeting={meeting} participant={p} />}
+      {isHost && !p.isLocal && (
+        <HostMenu meeting={meeting} participant={p} hand={hand} onLowerHand={onLowerHand} />
+      )}
     </div>
   );
 }
@@ -508,48 +880,281 @@ function ChatPanel({ chat }: { chat: ReturnType<typeof useChat> }) {
     }
   };
   return (
-    <div className="sl-meet-chat">
-      <div className="sl-meet-chat-list" ref={list}>
-        <p className="sl-meet-chat-note">
-          Messages are only seen by people in the call now, and are not saved.
+    <div className="sl-call-chat">
+      <div className="sl-call-chat-list" ref={list}>
+        <p className="sl-call-chat-note">
+          <ShieldCheck size={14} /> Only people in the call now see these messages. They are not
+          saved.
         </p>
-        {chat.chatMessages.map((m) => {
-          const me = m.from?.isLocal;
+        {chat.chatMessages.length === 0 && (
+          <div className="sl-sec-empty">
+            <span className="sl-sec-empty-ic">
+              <MessageSquare size={18} />
+            </span>
+            <b>No messages yet</b>
+            <span>Say hello, or share a link with everyone.</span>
+          </div>
+        )}
+        {chat.chatMessages.map((m, i) => {
+          const me = !!m.from?.isLocal;
+          const prev = chat.chatMessages[i - 1];
+          // Messages from the same person within 3 minutes share one header.
+          const grouped =
+            !!prev &&
+            prev.from?.identity === m.from?.identity &&
+            m.timestamp - prev.timestamp < 180_000;
+          const meta = m.from ? metaOf(m.from) : null;
           return (
-            <div key={m.id} className={`sl-meet-msg ${me ? 'me' : ''}`}>
-              <span className="sl-meet-msg-head">
-                <b>{me ? 'You' : m.from ? nameOf(m.from) : 'Someone'}</b>
-                <time>
-                  {new Date(m.timestamp).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
-                </time>
-              </span>
-              <span className="sl-meet-msg-text">{m.message}</span>
+            <div key={m.id} className={`sl-call-msg ${me ? 'me' : ''} ${grouped ? 'grouped' : ''}`}>
+              {!grouped && (
+                <span className="sl-call-msg-head">
+                  {!me && meta && <Avatar name={meta.username} src={meta.avatarUrl} size={20} />}
+                  <b>{me ? 'You' : m.from ? nameOf(m.from) : 'Someone'}</b>
+                  <time>
+                    {new Date(m.timestamp).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </time>
+                </span>
+              )}
+              <span className="sl-call-msg-text">{linkify(m.message)}</span>
             </div>
           );
         })}
       </div>
-      <form className="sl-meet-chat-input" onSubmit={submit}>
+      <form className="sl-call-chat-input" onSubmit={submit}>
         <input
-          className="sl-input"
           value={text}
           maxLength={1000}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Send a message"
+          placeholder="Send a message to everyone"
           aria-label="Message"
         />
         <button
           type="submit"
-          className="sl-icon-btn"
+          className="sl-btn sl-btn-sm sl-btn-primary"
           disabled={!text.trim() || chat.isSending}
           aria-label="Send"
         >
-          <SendHorizontal size={18} />
+          <SendHorizontal size={15} />
         </button>
       </form>
     </div>
+  );
+}
+
+function InfoPanel({
+  meeting,
+  elapsed,
+  onShare
+}: {
+  meeting: MeetingDTO;
+  elapsed: string;
+  onShare: () => void;
+}) {
+  const { localParticipant } = useLocalParticipant();
+  const link = meetingLink(meeting.code);
+  const host = meeting.isHost ? 'You' : meeting.host.displayName || meeting.host.username;
+  return (
+    <div className="sl-call-panel-body">
+      <section className="sl-sec">
+        <h3 className="sl-sec-head">
+          <Info size={16} /> About this meeting
+        </h3>
+        <div className="sl-sec-card sl-call-info">
+          <b className="sl-call-info-title">{meeting.title}</b>
+          {meeting.description && <p>{meeting.description}</p>}
+          <dl>
+            <div>
+              <dt>Host</dt>
+              <dd>{host}</dd>
+            </div>
+            <div>
+              <dt>Running for</dt>
+              <dd>{elapsed}</dd>
+            </div>
+            <div>
+              <dt>Joining</dt>
+              <dd>{meeting.waitingRoom ? 'The host lets people in' : 'Anyone with the link'}</dd>
+            </div>
+            <div>
+              <dt>Presenting</dt>
+              <dd>{meeting.guestsCanShareScreen ? 'Everyone can present' : 'Only the host'}</dd>
+            </div>
+            <div>
+              <dt>Your connection</dt>
+              <dd>
+                <QualityBars participant={localParticipant} />
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+      <section className="sl-sec">
+        <h3 className="sl-sec-head">
+          <Share2 size={16} /> Invite people
+        </h3>
+        <div className="sl-sec-card sl-lobby-invite">
+          <div className="sl-lobby-link">
+            <input
+              value={link}
+              readOnly
+              onFocus={(e) => e.currentTarget.select()}
+              aria-label="Invite link"
+            />
+            <button type="button" className="sl-btn sl-btn-sm" onClick={() => void copyText(link)}>
+              <Copy size={14} /> Copy
+            </button>
+          </div>
+          <div className="sl-lobby-invite-foot">
+            <span>
+              Code <code>{meeting.code}</code>
+            </span>
+            <span className="sl-lobby-invite-btns">
+              <button
+                type="button"
+                className="sl-btn sl-btn-sm"
+                onClick={() =>
+                  void copyText(
+                    `Join my StreamLine meeting: ${meeting.title}\n${link}\nMeeting code: ${meeting.code}`,
+                    'Invitation copied'
+                  )
+                }
+              >
+                <Copy size={14} /> Copy invitation
+              </button>
+              <Tip label="More ways to share">
+                <button
+                  type="button"
+                  className="sl-btn sl-btn-sm"
+                  onClick={onShare}
+                  aria-label="More ways to share"
+                >
+                  <Share2 size={14} />
+                </button>
+              </Tip>
+            </span>
+          </div>
+        </div>
+      </section>
+      <p className="sl-lobby-note">
+        <ShieldCheck size={14} /> Nothing is recorded. Chat disappears when the call ends.
+      </p>
+    </div>
+  );
+}
+
+/* ---------------- dialogs ---------------- */
+
+function DeviceField({ kind, label }: { kind: MediaDeviceKind; label: string }) {
+  const room = useRoomContext();
+  const { devices, activeDeviceId, setActiveMediaDevice } = useMediaDeviceSelect({ kind, room });
+  const id = `call-dev-${kind}`;
+  return (
+    <div className="sl-field">
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        className="sl-input"
+        value={activeDeviceId}
+        disabled={devices.length === 0}
+        onChange={(e) =>
+          setActiveMediaDevice(e.target.value).catch(() => toast.error('Could not switch device'))
+        }
+      >
+        {devices.length === 0 && <option value="">Not available in this browser</option>}
+        {devices.map((d, i) => (
+          <option key={d.deviceId} value={d.deviceId}>
+            {d.label || `${label} ${i + 1}`}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function SettingsDialog({
+  open,
+  onOpenChange,
+  view,
+  onView
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  view: ViewOptions;
+  onView: (patch: Partial<ViewOptions>) => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Settings"
+      description="Devices and how the call looks for you."
+      width={500}
+    >
+      <div className="sl-call-settings">
+        <DeviceField kind="audioinput" label="Microphone" />
+        <DeviceField kind="videoinput" label="Camera" />
+        <DeviceField kind="audiooutput" label="Speaker" />
+        <div className="sl-sec-card">
+          <SwitchRow
+            label="Mirror my video"
+            hint="Only changes how you see yourself"
+            checked={view.mirrorSelf}
+            onChange={(v) => onView({ mirrorSelf: v })}
+          />
+          <SwitchRow
+            label="Hide my own tile"
+            hint="Others still see you"
+            checked={view.hideSelf}
+            onChange={(v) => onView({ hideSelf: v })}
+          />
+          <SwitchRow
+            label="Only show people with video"
+            hint="Hide tiles of people whose camera is off"
+            checked={view.videoOnly}
+            onChange={(v) => onView({ videoOnly: v })}
+          />
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+const SHORTCUTS: [string, string][] = [
+  ['⌘ D', 'Turn microphone on or off'],
+  ['⌘ E', 'Turn camera on or off'],
+  ['⌘ ⇧ H', 'Raise or lower your hand'],
+  ['⌘ ⇧ C', 'Open or close chat'],
+  ['⌘ ⇧ P', 'Open or close people'],
+  ['?', 'Show these shortcuts']
+];
+
+function ShortcutsDialog({
+  open,
+  onOpenChange
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Keyboard shortcuts"
+      description="On Windows and Linux, use Ctrl instead of ⌘."
+      width={460}
+    >
+      <ul className="sl-call-keys">
+        {SHORTCUTS.map(([k, what]) => (
+          <li key={k}>
+            <span>{what}</span>
+            <kbd>{k}</kbd>
+          </li>
+        ))}
+      </ul>
+    </Modal>
   );
 }
 
@@ -564,7 +1169,7 @@ function DeviceMenu({ kind, label }: { kind: MediaDeviceKind; label: string }) {
       align="center"
       width={280}
       trigger={
-        <button type="button" className="sl-meet-ctl-more" aria-label={`Choose ${label}`}>
+        <button type="button" className="sl-call-ctl-more" aria-label={`Choose ${label}`}>
           <ChevronUp size={14} />
         </button>
       }
@@ -587,6 +1192,12 @@ function DeviceMenu({ kind, label }: { kind: MediaDeviceKind; label: string }) {
   );
 }
 
+const LAYOUTS: { id: Layout; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Auto', hint: 'Grid, and the screen when someone presents' },
+  { id: 'grid', label: 'Grid', hint: 'Everyone the same size' },
+  { id: 'speaker', label: 'Speaker', hint: 'Whoever is talking, large' }
+];
+
 function Controls({
   meeting,
   isHost,
@@ -594,6 +1205,14 @@ function Controls({
   setPanel,
   unread,
   waiting,
+  handUp,
+  onHand,
+  view,
+  onView,
+  fullscreen,
+  onFullscreen,
+  onSettings,
+  onShortcuts,
   onReact,
   onLeave,
   onEndForAll
@@ -604,6 +1223,14 @@ function Controls({
   setPanel: (p: Panel) => void;
   unread: number;
   waiting: number;
+  handUp: boolean;
+  onHand: () => void;
+  view: ViewOptions;
+  onView: (patch: Partial<ViewOptions>) => void;
+  fullscreen: boolean;
+  onFullscreen: () => void;
+  onSettings: () => void;
+  onShortcuts: () => void;
   onReact: (emoji: string) => void;
   onLeave: () => void;
   onEndForAll: () => void;
@@ -617,6 +1244,14 @@ function Controls({
     perms.canPublishSources.length === 0 ||
     perms.canPublishSources.includes(SOURCE_SCREEN_SHARE);
   const [busy, setBusy] = useState<string | null>(null);
+  const [clock, setClock] = useState('');
+  useEffect(() => {
+    const tick = () =>
+      setClock(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    tick();
+    const t = setInterval(tick, 15_000);
+    return () => clearInterval(t);
+  }, []);
 
   // The host turned off guest screen sharing: stop presenting.
   useEffect(() => {
@@ -643,13 +1278,20 @@ function Controls({
     typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
   return (
-    <div className="sl-meet-controls" role="toolbar" aria-label="Call controls">
-      <div className="sl-meet-controls-group">
-        <span className="sl-meet-ctl-split">
+    <div className="sl-call-dock" role="toolbar" aria-label="Call controls">
+      <div className="sl-call-dock-side">
+        <span className="sl-call-clock">
+          <Clock size={14} /> {clock}
+        </span>
+        <span className="sl-call-dock-title">{meeting.title}</span>
+      </div>
+
+      <div className="sl-call-dock-center">
+        <span className="sl-call-split">
           <Tip label={isMicrophoneEnabled ? 'Turn off microphone (⌘D)' : 'Turn on microphone (⌘D)'}>
             <button
               type="button"
-              className={`sl-meet-ctl ${isMicrophoneEnabled ? '' : 'off'}`}
+              className={`sl-call-ctl ${isMicrophoneEnabled ? '' : 'off'}`}
               disabled={busy === 'mic'}
               aria-pressed={isMicrophoneEnabled}
               aria-label={isMicrophoneEnabled ? 'Turn off microphone' : 'Turn on microphone'}
@@ -666,11 +1308,11 @@ function Controls({
           </Tip>
           <DeviceMenu kind="audioinput" label="Microphone" />
         </span>
-        <span className="sl-meet-ctl-split">
+        <span className="sl-call-split">
           <Tip label={isCameraEnabled ? 'Turn off camera (⌘E)' : 'Turn on camera (⌘E)'}>
             <button
               type="button"
-              className={`sl-meet-ctl ${isCameraEnabled ? '' : 'off'}`}
+              className={`sl-call-ctl ${isCameraEnabled ? '' : 'off'}`}
               disabled={busy === 'cam'}
               aria-pressed={isCameraEnabled}
               aria-label={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
@@ -699,7 +1341,7 @@ function Controls({
           >
             <button
               type="button"
-              className={`sl-meet-ctl ${isScreenShareEnabled ? 'on' : ''}`}
+              className={`sl-call-ctl ${isScreenShareEnabled ? 'active' : ''}`}
               disabled={!canShare || busy === 'screen'}
               aria-pressed={isScreenShareEnabled}
               aria-label={isScreenShareEnabled ? 'Stop presenting' : 'Share your screen'}
@@ -720,11 +1362,22 @@ function Controls({
             </button>
           </Tip>
         )}
+        <Tip label={handUp ? 'Lower your hand (⌘⇧H)' : 'Raise your hand (⌘⇧H)'}>
+          <button
+            type="button"
+            className={`sl-call-ctl ${handUp ? 'hand' : ''}`}
+            onClick={onHand}
+            aria-pressed={handUp}
+            aria-label={handUp ? 'Lower your hand' : 'Raise your hand'}
+          >
+            <Hand size={20} />
+          </button>
+        </Tip>
         <Menu
           align="center"
-          width={260}
+          width={268}
           trigger={
-            <button type="button" className="sl-meet-ctl" aria-label="Send a reaction">
+            <button type="button" className="sl-call-ctl" aria-label="Send a reaction">
               <Smile size={20} />
             </button>
           }
@@ -737,13 +1390,63 @@ function Controls({
             ))}
           </div>
         </Menu>
+        <Menu
+          align="center"
+          width={280}
+          trigger={
+            <button type="button" className="sl-call-ctl" aria-label="More options">
+              <EllipsisVertical size={20} />
+            </button>
+          }
+        >
+          <MenuLabel>Layout</MenuLabel>
+          {LAYOUTS.map((l) => (
+            <MenuItem
+              key={l.id}
+              icon={view.layout === l.id ? <Check size={15} /> : <span style={{ width: 15 }} />}
+              onSelect={() => onView({ layout: l.id })}
+            >
+              <span className="sl-call-menu-text">
+                <b>{l.label}</b>
+                <small>{l.hint}</small>
+              </span>
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem
+            icon={view.hideSelf ? <Check size={15} /> : <UserRoundX size={15} />}
+            onSelect={() => onView({ hideSelf: !view.hideSelf })}
+          >
+            Hide my own tile
+          </MenuItem>
+          <MenuItem
+            icon={view.videoOnly ? <Check size={15} /> : <LayoutGrid size={15} />}
+            onSelect={() => onView({ videoOnly: !view.videoOnly })}
+          >
+            Only show people with video
+          </MenuItem>
+          <MenuItem
+            icon={fullscreen ? <Minimize size={15} /> : <Expand size={15} />}
+            onSelect={onFullscreen}
+          >
+            {fullscreen ? 'Exit full screen' : 'Full screen'}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem icon={<Settings size={15} />} onSelect={onSettings}>
+            Settings
+          </MenuItem>
+          <MenuItem icon={<Keyboard size={15} />} onSelect={onShortcuts}>
+            Keyboard shortcuts
+          </MenuItem>
+        </Menu>
         {isHost ? (
           <Menu
             align="center"
-            width={230}
+            width={240}
             trigger={
-              <button type="button" className="sl-meet-ctl leave" aria-label="Leave or end">
-                <PhoneOff size={20} />
+              <button type="button" className="sl-call-leave" aria-label="Leave or end">
+                <PhoneOff size={18} />
+                <span>Leave</span>
               </button>
             }
           >
@@ -756,47 +1459,51 @@ function Controls({
             </MenuItem>
           </Menu>
         ) : (
-          <Tip label="Leave the call">
-            <button
-              type="button"
-              className="sl-meet-ctl leave"
-              onClick={onLeave}
-              aria-label="Leave the call"
-            >
-              <PhoneOff size={20} />
-            </button>
-          </Tip>
+          <button
+            type="button"
+            className="sl-call-leave"
+            onClick={onLeave}
+            aria-label="Leave the call"
+          >
+            <PhoneOff size={18} />
+            <span>Leave</span>
+          </button>
         )}
       </div>
 
-      <div className="sl-meet-controls-group right">
-        <Tip label="People">
+      <div className="sl-call-dock-side right">
+        <Tip label="Meeting details">
           <button
             type="button"
-            className={`sl-meet-ctl flat ${panel === 'people' ? 'on' : ''}`}
+            className={`sl-call-ctl flat ${panel === 'info' ? 'on' : ''}`}
+            onClick={() => setPanel(panel === 'info' ? null : 'info')}
+            aria-label="Meeting details"
+          >
+            <Info size={20} />
+          </button>
+        </Tip>
+        <Tip label="People (⌘⇧P)">
+          <button
+            type="button"
+            className={`sl-call-ctl flat ${panel === 'people' ? 'on' : ''}`}
             onClick={() => setPanel(panel === 'people' ? null : 'people')}
             aria-label="People"
           >
             <Users size={20} />
-            {waiting > 0 && <span className="sl-meet-badge">{waiting}</span>}
+            {waiting > 0 && <span className="sl-call-badge">{waiting}</span>}
           </button>
         </Tip>
-        <Tip label="Chat">
+        <Tip label="Chat (⌘⇧C)">
           <button
             type="button"
-            className={`sl-meet-ctl flat ${panel === 'chat' ? 'on' : ''}`}
+            className={`sl-call-ctl flat ${panel === 'chat' ? 'on' : ''}`}
             onClick={() => setPanel(panel === 'chat' ? null : 'chat')}
             aria-label="Chat"
           >
             <MessageSquare size={20} />
-            {unread > 0 && <span className="sl-meet-badge">{unread}</span>}
+            {unread > 0 && <span className="sl-call-badge">{unread}</span>}
           </button>
         </Tip>
-        {meeting.locked && (
-          <span className="sl-meet-lock" title="Locked: nobody new can join">
-            <Lock size={15} />
-          </span>
-        )}
       </div>
     </div>
   );
@@ -804,11 +1511,15 @@ function Controls({
 
 /* ---------------- the call ---------------- */
 
-type Panel = 'people' | 'chat' | null;
+const PANEL_TITLE: Record<Exclude<Panel, null>, string> = {
+  people: 'People',
+  chat: 'Chat',
+  info: 'Meeting details'
+};
 
 /**
- * Inside <LiveKitRoom>: everything people see during the call. Media and chat go through
- * LiveKit only; nothing here is stored (ADR-0014).
+ * Inside <LiveKitRoom>: everything people see during the call. Media, chat, reactions and
+ * raised hands go through LiveKit only; nothing here is stored (ADR-0014).
  */
 export function CallView({
   meeting: initial,
@@ -828,7 +1539,23 @@ export function CallView({
   const participants = useParticipants();
   const [panel, setPanel] = useState<Panel>(null);
   const { items: reactions, react } = useReactions();
+  const { hands, mineUp, toggleMine, lowerFor } = useHands();
   const { localParticipant } = useLocalParticipant();
+  const full = useFullscreen();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+
+  // How the call looks for me; mirroring is shared with the lobby.
+  const [view, setView] = useState<ViewOptions>(() => ({
+    layout: 'auto',
+    hideSelf: false,
+    videoOnly: false,
+    mirrorSelf: loadChoices().mirror !== false
+  }));
+  const changeView = (patch: Partial<ViewOptions>) => {
+    setView((v) => ({ ...v, ...patch }));
+    if (patch.mirrorSelf !== undefined) saveChoices({ ...loadChoices(), mirror: patch.mirrorSelf });
+  };
 
   // Chat: count messages from others that arrived while the chat was closed.
   const chat = useChat();
@@ -884,32 +1611,40 @@ export function CallView({
     }
   }, [requests, meeting.code, qc]);
 
-  // Keyboard shortcuts, as in other meeting apps: ⌘/Ctrl+D microphone, ⌘/Ctrl+E camera.
+  // Keyboard shortcuts (see SHORTCUTS).
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (e.key === '?' && !isTyping(e) && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setKeysOpen(true);
+        return;
+      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === 'd') {
+      if (!e.shiftKey && k === 'd') {
         e.preventDefault();
         void localParticipant.setMicrophoneEnabled(!localParticipant.isMicrophoneEnabled);
-      } else if (k === 'e') {
+      } else if (!e.shiftKey && k === 'e') {
         e.preventDefault();
         void localParticipant.setCameraEnabled(!localParticipant.isCameraEnabled);
+      } else if (e.shiftKey && k === 'h') {
+        e.preventDefault();
+        toggleMine();
+      } else if (e.shiftKey && (k === 'c' || k === 'p')) {
+        e.preventDefault();
+        const target = k === 'c' ? 'chat' : 'people';
+        setPanel(panelRef.current === target ? null : target);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [localParticipant]);
+  }, [localParticipant, toggleMine]);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(meetingLink(meeting.code));
-      toast.success('Invite link copied');
-    } catch {
-      toast.error('Could not copy the link');
-    }
-  };
+  const copy = () => void copyText(meetingLink(meeting.code));
   const leave = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
     void room.disconnect();
     onLeave(false);
   };
@@ -923,92 +1658,127 @@ export function CallView({
     if (!ok) return;
     try {
       await api.meetings.end(meeting.code);
+      if (document.fullscreenElement) void document.exitFullscreen();
       void room.disconnect();
       onLeave(true);
     } catch (err) {
       toast.error(errText(err, 'Could not end the meeting'));
     }
   };
+  const raisedCount = participants.filter((p) => hands.has(p.identity)).length;
 
   return (
-    <div className={`sl-meet-call ${panel ? 'with-panel' : ''}`}>
-      <header className="sl-meet-top">
-        <div className="sl-meet-top-left">
-          <span className="sl-meet-top-logo" aria-hidden="true">
-            <Logo variant="icon" size={26} />
+    <div className={`sl-call ${panel ? 'with-panel' : ''}`}>
+      <header className="sl-call-top">
+        <div className="sl-call-top-left">
+          <span className="sl-call-mark" aria-hidden="true">
+            <StreamlineSymbol size={18} />
           </span>
-          <div className="sl-meet-top-title">
-            <b>{meeting.title}</b>
-            <span>
-              <i className="sl-meet-rec-dot" aria-hidden="true" />
-              {elapsed}
-              <span aria-hidden="true">·</span>
-              <Users size={12} /> {participants.length}
+          <div className="sl-call-heading">
+            <h1>{meeting.title}</h1>
+            <span className="sl-call-meta">
+              <span className="sl-call-live">
+                <i /> {elapsed}
+              </span>
+              <span>
+                <Users size={13} /> {participants.length}
+              </span>
+              {raisedCount > 0 && (
+                <span className="sl-call-meta-hand">
+                  <Hand size={13} /> {raisedCount} raised
+                </span>
+              )}
               {meeting.locked && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <Lock size={12} /> Locked
-                </>
+                <span>
+                  <Lock size={13} /> Locked
+                </span>
               )}
             </span>
           </div>
         </div>
-        <div className="sl-meet-top-right">
-          <span className="sl-meet-private" title="Nothing is recorded">
-            <ShieldCheck size={14} /> Private · not recorded
+        <div className="sl-call-top-right">
+          <span className="sl-call-private">
+            <ShieldCheck size={14} /> Private, not recorded
           </span>
-          <button
-            type="button"
-            className="sl-meet-code"
-            onClick={copy}
-            aria-label="Copy invite link"
-          >
-            <code>{meeting.code}</code>
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            className="sl-btn sl-btn-sm sl-btn-primary"
-            onClick={() => setSharing(true)}
-          >
-            <Share2 size={14} /> Invite
+          <Tip label="Copy invite link">
+            <button
+              type="button"
+              className="sl-call-code"
+              onClick={copy}
+              aria-label="Copy invite link"
+            >
+              <code>{meeting.code}</code>
+              <Copy size={14} />
+            </button>
+          </Tip>
+          <button type="button" className="sl-btn sl-btn-primary" onClick={() => setSharing(true)}>
+            <Share2 size={15} /> Invite
           </button>
         </div>
       </header>
 
       {state === ConnectionState.Reconnecting && (
-        <div className="sl-meet-banner" role="status">
-          Connection lost. Reconnecting…
+        <div className="sl-call-banner" role="status">
+          <Sparkles size={15} /> Connection lost. Reconnecting…
         </div>
       )}
 
-      <div className="sl-meet-main">
-        <Stage meeting={meeting} isHost={isHost} />
-        {participants.length === 1 && !panel && (
-          <div className="sl-meet-alone">
-            <span className="sl-meet-alone-ic">
-              <Users size={18} />
-            </span>
-            <span className="sl-meet-alone-text">
-              <b>You are the only one here</b>
-              <span>Send the link so others can join.</span>
-            </span>
-            <button type="button" className="sl-btn sl-btn-sm" onClick={copy}>
-              <Copy size={14} /> Copy link
-            </button>
-            <button
-              type="button"
-              className="sl-btn sl-btn-sm sl-btn-primary"
-              onClick={() => setSharing(true)}
-            >
-              <Share2 size={14} /> Share
-            </button>
+      <div className="sl-call-main">
+        <div className="sl-call-stage-wrap">
+          <Stage
+            meeting={meeting}
+            isHost={isHost}
+            view={view}
+            hands={hands}
+            onLowerHand={lowerFor}
+          />
+          {participants.length === 1 && (
+            <div className="sl-call-alone">
+              <span className="sl-rowlist-ic">
+                <Users size={16} />
+              </span>
+              <span className="sl-call-alone-text">
+                <b>You are the only one here</b>
+                <span>Send the link so others can join.</span>
+              </span>
+              <button type="button" className="sl-btn sl-btn-sm" onClick={copy}>
+                <Copy size={14} /> Copy link
+              </button>
+              <button
+                type="button"
+                className="sl-btn sl-btn-sm sl-btn-primary"
+                onClick={() => setSharing(true)}
+              >
+                <Share2 size={14} /> Share
+              </button>
+            </div>
+          )}
+          <div className="sl-call-reactions" aria-live="polite">
+            {reactions.map((r) => (
+              <span key={r.id} className="sl-call-reaction" style={{ left: `${r.left}%` }}>
+                <i>{r.emoji}</i>
+                <small>{r.name}</small>
+              </span>
+            ))}
           </div>
-        )}
+        </div>
         {panel && (
-          <aside className="sl-meet-panel" aria-label={panel === 'chat' ? 'Chat' : 'People'}>
-            <div className="sl-meet-panel-head">
-              <b>{panel === 'chat' ? 'Chat' : 'People'}</b>
+          <aside className="sl-call-panel" aria-label={PANEL_TITLE[panel]}>
+            <div className="sl-call-panel-head">
+              <div className="sl-lobby-seg sl-call-tabs" role="tablist">
+                {(['people', 'chat', 'info'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    role="tab"
+                    aria-selected={panel === p}
+                    className={panel === p ? 'on' : ''}
+                    onClick={() => setPanel(p)}
+                  >
+                    {p === 'people' ? 'People' : p === 'chat' ? 'Chat' : 'Details'}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 className="sl-icon-btn"
@@ -1020,24 +1790,20 @@ export function CallView({
             </div>
             {panel === 'chat' ? (
               <ChatPanel chat={chat} />
-            ) : (
+            ) : panel === 'people' ? (
               <PeoplePanel
                 meeting={meeting}
                 isHost={isHost}
                 requests={requests}
+                hands={hands}
+                onLowerHand={lowerFor}
                 onMeeting={setMeeting}
               />
+            ) : (
+              <InfoPanel meeting={meeting} elapsed={elapsed} onShare={() => setSharing(true)} />
             )}
           </aside>
         )}
-        <div className="sl-meet-reactions" aria-live="polite">
-          {reactions.map((r) => (
-            <span key={r.id} className="sl-meet-reaction" style={{ left: `${r.left}%` }}>
-              <i>{r.emoji}</i>
-              <small>{r.name}</small>
-            </span>
-          ))}
-        </div>
       </div>
 
       <Controls
@@ -1047,6 +1813,14 @@ export function CallView({
         setPanel={setPanel}
         unread={Math.max(0, fromOthers - seen)}
         waiting={isHost ? requests.length : 0}
+        handUp={mineUp}
+        onHand={toggleMine}
+        view={view}
+        onView={changeView}
+        fullscreen={full.on}
+        onFullscreen={full.toggle}
+        onSettings={() => setSettingsOpen(true)}
+        onShortcuts={() => setKeysOpen(true)}
         onReact={react}
         onLeave={leave}
         onEndForAll={endForAll}
@@ -1057,6 +1831,13 @@ export function CallView({
         meeting={sharing ? meeting : null}
         onOpenChange={(v) => !v && setSharing(false)}
       />
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        view={view}
+        onView={changeView}
+      />
+      <ShortcutsDialog open={keysOpen} onOpenChange={setKeysOpen} />
     </div>
   );
 }

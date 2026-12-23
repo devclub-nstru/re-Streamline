@@ -14,6 +14,241 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — UI redesign 4: account settings (/settings) and platform settings (/admin/settings)
+
+- **Type:** UI (web) and small client-side features (no API changes)
+- **Status:** Implemented. Checked with screenshots and scripted browser runs. Branch `Shikhar/UI-Redesign`, not committed.
+- **Changes made in this task:**
+  - **Layout taken from the user's reference screenshot, drawn with the design system:** page header (52px title, description, settings search on the right), underline tabs, a short lead for the tab, then groups with the title and description on the left and the controls on the right, separated by hairlines. Plain fields sit straight in the group; lists, switch rows and tables sit in a grey section holding a white card.
+  - **New shared primitives in `components/settings/shared.tsx`:** `SettingsTabs`, `Group`, `Box`, `Row`, `Field` (with `hideLabel`), `FieldGrid`, `Choice` (radio row), `SaveBar`, `Switch` (now `role="switch"`), `Pill`, `fmtDate`. The old `Card` is gone. Admin settings uses the same primitives.
+  - **New `components/settings/SettingsSearch.tsx`:** search box that finds a setting by name or keyword on any tab and jumps to it (scrolls the group into view and highlights it briefly; follows `#anchor` links on load). Keyboard: arrows, Enter, Escape. No `/` shortcut, because the viewer top-bar search already uses it.
+  - **`/settings` tabs:** Profile (`/settings`), Account, Security, Notifications, Playback, Privacy & data, Channel. Existing URLs keep working; `/settings/account` now holds username/email/delete instead of the profile form.
+    - **Profile** (new `ProfileSection.tsx`): photo, display name, bio, links. Client-side link checks (must start with http(s)://, needs a label) match the server's rules. A save bar sticks to the bottom while there are unsaved changes and offers Discard.
+    - **Account:** username and email shown as rows with Change (inline forms unchanged), member since, account ID with Copy, and Delete account (moved here from Security, with Download data first).
+    - **Security:** password form (two-column new/confirm, strength meter, Clear); devices as a table (This device first, then most recent), showing 5 with "Show all N". On mobile the table drops to one column.
+    - **Notifications:** the in-app/email matrix is a table; channel bells list gains "Turn every bell On / Off" (one existing `setNotify` call per channel that needs to change).
+    - **Playback:** theme as picture tiles; default quality as a radio list with descriptions; autoplay; shortcuts as a two-column key list.
+    - **Privacy & data:** liked replays, watch history, blocked users as a table, data download.
+    - **Channel:** link (Copy, Open), banner preview, stream key row (the new key shows in an amber box until copied), Studio links.
+  - **`/admin/settings`** (`app/(platform)/admin/settings/page.tsx`): same header, search and tabs (`?tab=general|maintenance|announcement|legal`), plus a "glance" section with sign-ups, maintenance and announcement status that links to each tab. Minimum age and announcement tone are radio lists with what each option means; the announcement has a live preview, an end-time check (a past time disables Publish) and its own sticky bar (Remove banner, Discard, Publish/Update). Maintenance message and legal details use the save bar. Switches still save immediately, maintenance still asks for confirmation, and non-super-admins still get a read-only view.
+  - **`styles/design-system.css`:** new "Settings" block (`.sl-utabs`, `.sl-sg*`, `.sl-sf*`, `.sl-sg-radio*`, `.sl-savebar`, `.sl-sg-pill`, `.sl-sg-table`, `.sl-theme-*`, `.sl-setsearch*`, `.sl-glance`) with 960px and 640px breakpoints and reduced-motion handling. Both settings pages use the full panel width: no page or column max-width; the text column and controls column share it 1 : 2.2 (follow-up after user feedback, checked at 1920px). Names avoid existing `app.css` classes (`.sl-choice`, `.sl-radio`, `.sl-pill` are already used elsewhere).
+- **Validation:**
+  - `pnpm typecheck`, `pnpm lint` (apps/web) pass; Prettier clean on the changed files.
+  - `pnpm test` (apps/web): 21 pass, 1 fail — the same `categories() returns the seeded categories` data failure recorded in the previous entry.
+  - **Screenshots** (headless Chrome, `next dev` :3100, API :4011): every `/settings` tab at 1440px light, Profile dirty state in dark, Security/Profile/Playback at 390px; every `/admin/settings` tab at 1440px light, Maintenance in dark, Legal at 390px.
+  - **Scripted runs:** profile save bar appears, Discard resets, Save persists (bio saved, reloaded, then cleared again); default quality saved as 720p (localStorage updated) then set back to Auto; settings search "obs" + Enter opens `/settings/channel#stream-key`; Security "Show all" goes from 5 to 32 rows; password strength and mismatch messages; announcement preview and "Not published yet" bar (not published).
+  - **Fixed from the screenshots:** existing `.sl-choice`/`.sl-pill` styles leaked into the new radio rows and pills (renamed); shortcut labels rendered in a monospace face; the Ends field sat lower than Link; tables widened the page on mobile; the verify-email banner overflowed at 390px; the `/` shortcut opened the top-bar search instead.
+  - Not run: toggling sign-ups, maintenance, minimum age or publishing an announcement, because the dev database is shared with other worktrees; those handlers are unchanged apart from the layout.
+- **Known limitations:**
+  - Old settings styles in `app.css` (`.sl-settings-grid`, `.sl-settings-nav`, `.sl-set-*`, `.sl-notif-*`, `.sl-sessions`, `.sl-bells`, `.sl-shortcuts`, `.sl-adm-form`, `.sl-adm-preview`) are now unused and can be removed in a cleanup; `.sl-mset*` is still used by Studio moderation.
+  - Other admin pages (dashboard, reports, users, etc.) still use the older `sl-dash-head`/`sl-panel` look with the new tokens; they need their own pass.
+  - Test account `uiadmin` (SUPER_ADMIN, set directly in the shared dev database) was added for admin screenshots; delete it with `uidemo`/`uidemo2` when the redesign is finished.
+
+### 2026-12-23 — UI redesign 4: in-call screen with new meeting features
+
+- **Type:** UI (web) and feature (client only; no API changes)
+- **Status:** Implemented. Checked in live two-person calls (headless Chrome, fake devices, the local LiveKit). Branch `Shikhar/UI-Redesign`, not committed.
+- **Changes made in this task (`components/meet/Call.tsx`, rewritten; `styles/design-system.css` `.sl-call*`):**
+  - **Look**, consistent with the lobby:
+    - Open header: logo mark, title, live timer, people count, raised-hand count, Locked, "Private, not recorded", copyable code, Invite.
+    - Dark rounded video tiles that keep 16:9. Grid tile size comes from the available space through a `ResizeObserver`.
+    - The side panel holds grey sections with white cards, and switches between People, Chat and Details with segmented tabs.
+    - Control dock: clock and title on the left; mic and camera (with device menus), present, raise hand, reactions, More and a red **Leave** in the centre; Details, People and Chat on the right.
+  - **New features:**
+    - **Raise hand:** sent on the `hand` data topic, never stored.
+      - The tile gets an amber outline and a "Hand raised" badge; the header shows the count; others get a toast; people with raised hands go to the top of the People list.
+      - People who join later get the current state.
+      - The host can lower one hand or all hands. The person whose hand was lowered gets a toast.
+      - Shortcut ⌘⇧H.
+    - **Layouts** (More menu): Auto (grid, spotlight when someone presents), Grid, and Speaker (follows the last person who spoke). Pin still overrides.
+    - **Hide my own tile** and **Only show people with video.**
+    - **Full screen.**
+    - **Settings dialog:** microphone, camera and speaker pickers (the speaker could not be changed during the call before), plus Mirror my video (saved with the lobby choice) and the two view options.
+    - **Keyboard shortcuts dialog** (`?` or the More menu). New shortcuts: ⌘⇧C for chat and ⌘⇧P for people.
+    - **Connection quality bars** on every tile, and "Your connection" in Details.
+    - **Host:** Mute everyone (uses the existing mute endpoint for each person whose mic is on), and Lower all hands.
+    - **Find someone** filter in People when more than 5 people are in the call.
+    - **Chat:** messages from the same person within 3 minutes are grouped, links are clickable (new tab, `noopener`), there is an empty state, and your own messages sit on the right.
+    - **Details tab:** meeting info (host, running time, how people join, who can present), invite link, code, Copy invitation and Share.
+  - **Kept:** waiting-room toasts with Admit, Admit/Deny in People, host switches, mute and remove from a tile, pin, reactions, screen share (stops when the host disallows it), the "only one here" banner, the reconnecting banner, ⌘D/⌘E.
+  - Toast action buttons use the primary colours (the "Open chat" button could not be read in dark mode).
+- **Validation:**
+  - `pnpm typecheck` passes; Prettier applied to the changed files.
+  - `pnpm lint` fails with 3 errors, all in files from another session working in this worktree at the same time: `app/(platform)/admin/settings/page.tsx` and `components/settings/ProfileSection.tsx` use the `react-hooks/exhaustive-deps` rule, which is not configured. The files from this task pass lint.
+  - **Live calls** (host `uidemo`, guest `uidemo2`, new meeting per run):
+    - Guest Raise hand: host tile badge and outline, header "1 raised", toast, guest first in People.
+    - Guest chat with a link rendered as `<a href=… target=_blank rel="noopener noreferrer">`; grouping and own-message style checked.
+    - More menu: Speaker layout, Settings dialog, and the `?` shortcuts dialog.
+    - Host **Mute everyone**: the guest's mic turned off.
+    - Pin.
+    - Screens checked in light and dark at 1440px, and at 390px.
+  - **Fixed from the screenshots:**
+    - Grid tiles stretched to full height.
+    - A global `dl` style broke Details.
+    - Unreadable toast action in dark mode.
+    - On mobile the dock overflowed and Leave was off screen: the dock is now compact, and the screen-share and Details buttons are hidden at that width (Details is still reachable through the panel tabs).
+  - Not checked: screen sharing (headless cannot pick a screen), three or more people, the waiting-room toast during a call, full screen (headless).
+- **Known limitations:**
+  - Raised hands are client state over data messages: if two hosts lower hands at the same moment, or messages are lost, a hand can stay visible until it is raised and lowered again.
+  - The older `.sl-meet-*` call rules in `app.css` are now unused by the call screen (the shared `.sl-meet-room`, `.sl-meet-mirror`, `.sl-meet-start-audio` and the reaction picker are still used). Remove them in a cleanup.
+  - Test-only helper scripts `apps/web/.app-shot.mjs` and `apps/web/.call.mjs` (untracked) were used for screenshots. Delete them before committing.
+
+### 2026-12-23 — UI redesign 3: meeting lobby (/meet/<code>) with new setup features
+
+- **Type:** UI (web) and feature (client only; no API changes)
+- **Status:** Implemented. Checked with screenshots and scripted browser runs. Branch `Shikhar/UI-Redesign`, not committed.
+- **Changes made in this task:**
+  - **`components/meet/PreJoin.tsx`:** rebuilt on the design-system patterns from the Meetings page.
+    - **Page header:** breadcrumb back to Meetings, the meeting name as the large title, host and creation time, a Locked pill, the description, and Edit (host) and Copy link actions.
+    - **Two columns:**
+      - Left: the camera preview with mic and camera controls, a name tag, a level meter and a quality tag; then "Check your setup" and "Sound and video".
+      - Right (sticky): the join card (who is in the call, guest facts, Join / Ask to join, and mic and camera chips you can click); then, for the host, Asking to join, Invite people and Meeting settings, with End meeting as a row.
+    - **New, working features** (saved in the existing `sl-meet-choices` localStorage entry):
+      - **Microphone test:** records 4 s with `MediaRecorder` and plays it back on the chosen speaker.
+      - **Video quality:** HD 720p or Standard 360p. Used for the preview and passed to LiveKit `videoCaptureDefaults.resolution`.
+      - **Noise suppression, echo cancellation and automatic volume** switches. Used for the preview's `getUserMedia` and passed to LiveKit `audioCaptureDefaults`. Before this they were always on.
+      - **Mirror my video:** applies to the lobby preview and to your own tile in the call (`Call.tsx` reads the saved choice).
+      - **Connection check:** median round trip of four `GET /health` requests, shown as Good / Fair / Slow / Offline with the time in ms, plus Check again.
+      - **Lighting check:** samples the preview's brightness every 1.5 s and warns when the picture is dark.
+      - **Speaker card always shown.** Browsers that cannot switch output (no `setSinkId`) get an explanation, and the test sound still plays on the system speaker.
+      - **Copy invitation:** copies the meeting name, link and code as text.
+    - Unchanged: device pickers, ⌘D/⌘E shortcuts, permission errors with Try again, join requests (Admit / Deny / Admit all), host settings, the Edit dialog and the share dialog.
+  - **`components/meet/MeetingRoom.tsx`:**
+    - LiveKit room options take the quality and sound-processing choices from the lobby; `audioProcessing()` and `captureResolution()` are exported from `PreJoin`.
+    - The old breadcrumb was removed; the lobby renders its own header.
+  - **`styles/design-system.css`:**
+    - `.sl-lobby*` styles.
+    - Restyled waiting, warning and blocked/left/ended screens (`.sl-meet-center`).
+    - The dark-mode switch knob uses `--primary-ink`, so it stays visible.
+    - A breadcrumb back-link style.
+    - Setup cards stack through a container query when the main column is under 600px.
+    - Below 960px the page is one column: preview, then Join (and requests), then the setup. The preview height is capped at 56vh.
+- **Validation:**
+  - `pnpm typecheck` and `pnpm lint` (apps/web) pass; Prettier applied.
+  - **Headless Chrome with fake camera and microphone**, as host (`uidemo`) and guest (`uidemo2`) on meeting `dzu-vojs-fdf`:
+    - 1440px light and dark (host), guest view, 1100px, 390px mobile.
+    - **Scripted run:**
+      - Standard 360p made the preview 640×360 and saved `quality: 'sd'`.
+      - Test microphone went "Recording…" then "Playing it back".
+      - The Camera chip turned the camera off.
+      - The guest's Ask to join appeared in the host's "Asking to join".
+      - Deny showed the guest "You were not let in".
+  - **Fixed from the screenshots:**
+    - A global `label` style greyed out the switch labels.
+    - Card footers wrapped to three lines.
+    - On narrow screens the preview collapsed to zero width (`align-items: start`) and the Join card sat below all the setup.
+  - **`pnpm test` (apps/web): 21 pass, 1 fail.** `categories() returns the seeded categories` expects at least 8 categories. The shared dev database now returns 6 (Gaming and Sports are gone; they were present earlier today), so this is a data change, not caused by this work.
+  - Not checked in a real call: joining with 360p or with processing turned off reaching other participants (only one browser was in the call path), and the speaker choice for playback (headless).
+  - 1280px (sidebar plus two columns) checked after the login rate limit (10 per 15 min, hit by the screenshot runs) reset: the setup cards stack through the container query and Join stays at the top right.
+- **Known limitations:**
+  - Background blur was not added. It needs `@livekit/track-processors`, a new dependency that has not been agreed.
+  - The connection check measures the API, not the LiveKit media server.
+  - In-call screens (`Call.tsx`) and `MeetingDialogs` keep their earlier look with the new tokens.
+  - Test account `uidemo2` was added (delete with `uidemo` when the redesign is finished).
+
+### 2026-12-23 — UI redesign 2: Meetings home (/meet)
+
+- **Type:** UI (web)
+- **Status:** Implemented. Checked with screenshots. Branch `Shikhar/UI-Redesign`, not committed.
+- **Changes made in this task:**
+  - **`components/meet/MeetingsHome.tsx`:** rebuilt on the design-system page patterns (the user said the old page looked AI-generated and the bottom-right panel was not useful).
+    - **Removed:** the decorative call illustration (fake tiles, floating emoji, "Only people you let in" chip), the "Private · Invite only · Never recorded" kicker, the feature bullet row, and the "How it works" panel with its privacy note.
+    - **Page header:** breadcrumb, large "Meetings" title, one line of description that keeps the useful facts (up to 20 people, only people you let in, nothing recorded), and the join-with-code box on the right.
+    - **Start a meeting:** the three options that were hidden in the "New meeting" dropdown are now visible tiles: Start an instant meeting (primary), Create a meeting for later, Set up and start. They call the same `create` and `CustomizeDialog` flows as before.
+    - **Happening now:** a grey section of white meeting cards, with status, flags, menu, description, host and start time, and a footer showing who is in the call, Invite and Open/Rejoin. Card actions are unchanged.
+    - **Recent meetings:** a row list in a white card with Start again, and the same empty state.
+    - No API or behaviour changes.
+  - **`styles/design-system.css`:** reusable page patterns for the next pages.
+    - `.sl-ph*`: page header.
+    - `.sl-sec*`: grey section holding white cards, with a count, an empty state and `.sl-cols-2`/`.sl-cols-3`.
+    - `.sl-opt*`: large option tile; on tablet widths it becomes a compact row.
+    - `.sl-rowlist*`: rows in a card.
+    - Meeting-specific `.sl-joinbox*` and `.sl-mcard*`.
+  - The old `.sl-mh-*` rules in `app.css` remain, because `MeetingDialogs.tsx` still uses some of them. The page-level ones are now unused and can be removed in a later cleanup.
+- **Validation:**
+  - `pnpm typecheck` and `pnpm lint` (apps/web) pass; Prettier applied.
+  - **Screenshots of `/meet`** as the test user, with one open meeting ("Design review") and one ended meeting ("Weekly sync") created through the API:
+    - 1440px light and dark.
+    - 1024px: the option tiles were tall and empty, so they became rows.
+    - 390px: recent meeting titles were truncated, so they now wrap.
+  - The New meeting / Create for later / Set up dialogs were not opened in this pass.
+- **Known limitations:**
+  - `MeetingDialogs` (customize and share) and the lobby and in-call screens still use their previous styling with the new tokens. They will be redesigned with the meeting room.
+  - Test meetings "Design review" (open) and "Weekly sync" (ended) belong to the `uidemo` account.
+
+### 2026-12-23 — UI redesign 1: design system, app shell and Home
+
+- **Type:** UI (web)
+- **Status:** Implemented. Checked with screenshots against the running dev stack. Branch `Shikhar/UI-Redesign`, not committed. First of a page-by-page rollout.
+- **Changes made in this task:**
+  - **New `apps/web/src/styles/design-system.css`** (v4 tokens and patterns from the approved preview, `docs/design/streamline-ui-preview.html`).
+    - Loaded after `app.css` in `app/(platform)/layout.tsx`, so it overrides the older theme layers.
+    - **Tokens:** a warm grey canvas, a white work panel, grey section cards holding white cards, warm neutral text, and dark-mode values for all of them.
+    - **Primary action is ink:** `--primary` is near-black in light and near-white in dark.
+    - **One accent:** `--live` (signal red) is used for live state, Go live, unread dots and the Create tag.
+    - **Type and icons:** Geist is the app font; Lucide icons are 1.6 stroke.
+    - Every page that is not redesigned yet still picks up the new colours, font and radii through the shared tokens.
+  - **App shell** (`components/shell/parts.tsx`, `ViewerShell.tsx`, `StudioShell.tsx`, `AdminShell.tsx`):
+    - **Layout:** the sidebar sits on the canvas, and the page is a white panel (22px radius).
+    - **Brand row:** the StreamLine mark plus the `streamline` wordmark (no box), a small outlined area badge (Viewer: eye; Creator: clapperboard, red; Admin: shield or crown, amber) and a collapse button.
+    - **Collapsible sidebar:** wide screens can switch to icons only, remembered in `localStorage` (`sl-side-collapsed`). Nav labels are wrapped in `.sl-nav-text` so they hide.
+    - The viewer nav group has the label "Watch".
+    - `GoLiveButton` uses the live accent (`sl-btn-live`) instead of the primary colour.
+  - **Shared components restyled:**
+    - Buttons: 10px radius.
+    - Badges: sentence case, rounded.
+    - Video cards: no lift on hover, an outline instead; titles clamp to two lines.
+    - Section heads, top-bar search, the category picker and icon buttons.
+  - **Home (Discover):**
+    - Featured banner with a lighter, larger title and 44px buttons.
+    - Category tiles are white tiles inside a grey section.
+    - Restyled the replay grid, the empty state, the creator call to action and the first-run hero.
+    - No content or behaviour changed.
+- **Validation:**
+  - `pnpm typecheck` and `pnpm lint` (apps/web) pass.
+  - `pnpm test` (apps/web): 22 pass.
+  - Prettier is clean on the changed files.
+  - **Screenshots** (headless Chrome against `next dev` on :3100 and this worktree's API on :4011):
+    - Home signed out and signed in (Following list filled), light and dark, full page.
+    - Collapsed sidebar, light and dark.
+    - 390px mobile.
+    - Studio dashboard, to confirm the shared shell still works.
+  - **Fixed from the screenshots:**
+    - The area badge clashed with the admin Staff page's `.sl-role-badge`; renamed to `.sl-area-tag`.
+    - Category tiles wrapped 7+1.
+    - A missing divider before Creator Studio.
+    - The avatar was hidden in the collapsed sidebar.
+- **Dev setup notes:**
+  - This worktree had no `.env`. I copied the `Streamline` worktree's file (gitignored) with `API_PORT=4011`, `NEXT_PUBLIC_API_URL=http://localhost:4011` and `FRONTEND_URL=http://localhost:3100`, because ports 3000 and 4001 are used by other running projects.
+  - Built `packages/*` (`pnpm build`) and ran `pnpm db:generate`.
+  - Created the test account `uidemo` (follows shikhar, piyush, prince_goswami) for screenshots; delete it when the redesign is finished.
+- **Known limitations:**
+  - No live stream was running, so the live banner, live badges and live channel grid were checked only in the preview.
+  - The realtime socket on :4002 belongs to the other worktree and refuses this origin (chat and presence not checked).
+  - Studio, Admin and all other pages only have the new tokens and shell so far; each gets its own redesign pass.
+  - The preview's sidebar search was not added; the existing top-bar search stays, to avoid two search boxes.
+
+### 2026-12-23 — UI redesign: standalone design preview
+
+- **Type:** Design / documentation (no app code changed)
+- **Status:** Draft for review. Nothing in `apps/web` changed yet; the design will be applied after sign-off. Not committed.
+- **Changes made in this task:**
+  - Added `docs/design/streamline-ui-preview.html`, a self-contained preview of the new UI, based on the reference screenshot the user supplied.
+    - **Layout:** warm grey canvas, white rounded work panel, grey section cards holding white cards, breadcrumb + large page title + toolbar, underline tabs.
+    - **Themes:** light and dark tokens. The Light / Dark / System theme picker works.
+    - **Accent:** one accent, used only for live state, Go live, unread, focus and charts. Four candidates to switch between (signal red is the default), plus three typefaces (Geist, Inter, Onest).
+    - **Screens:** design system, Home, Explore, Watch (player and chat), Settings (Account / Notifications / Playback), Creator Studio dashboard, Admin dashboard, Log in. All use real StreamLine copy from the current pages.
+  - The preview loads Google Fonts and Lucide from a CDN, so it needs internet. These are not app dependencies.
+  - **Revision (user feedback):**
+    - Sidebar header: the boxed workspace card is replaced by the real StreamLine logo (the flowing-S paths from `apps/web/src/components/Logo.tsx`), the lowercase `streamline` wordmark in the chosen typeface, and a small outlined role badge: Viewer (eye), Creator (clapperboard, accent colour) or Admin (crown, amber). The collapse button stays.
+    - The sidebar is 312px wide; when collapsed, only the logo shows.
+    - The log-in page uses the same logo.
+- **Validation:** Rendered with `puppeteer-core` and headless Chrome at 1440×900 in light and dark, and at 390px for mobile. Fixed the problems the screenshots showed: sidebar items shrinking, card grids wrapping 3+1, the login screen hidden behind the sidebar, label alignment, and player controls overflowing on mobile. No page errors. No app tests run because no app code changed.
+- **Known limitations:**
+  - Only desktop layouts are worked out. Mobile navigation still needs to be designed.
+  - Channel, VOD, Meetings, Notifications, Studio sub-pages, the other admin pages and docs are not mocked yet; they will follow the same patterns.
+  - The local dev server on port 3000 was serving a different project, so the current StreamLine UI was read from source, not screenshots.
+
 ### 2026-12-23 — Meeting lobby: setup check, host controls before joining, rename
 
 - **Type:** Feature / UI (web), API change

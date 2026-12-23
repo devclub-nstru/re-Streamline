@@ -2,11 +2,11 @@
 
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, ExternalLink, History, UserX } from 'lucide-react';
+import { Download, ExternalLink, FileText, History, UserX } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Avatar } from '@/components/app/ui';
 import { Skeleton, toast, useConfirm } from '@/components/app/primitives';
-import { Card, Row, Switch, errText } from './shared';
+import { Box, Group, Row, Switch, errText, fmtDate } from './shared';
 import { usePreferences } from './NotificationsSection';
 
 function Blocked() {
@@ -31,58 +31,96 @@ function Blocked() {
     }
   };
   return (
-    <Card
+    <Group
+      id="blocked"
       title="Blocked users"
       desc="Blocked people can't follow you (any existing follow is removed) and their chat messages are hidden from you everywhere. They aren't told."
+      aside={
+        data && data.length > 0 ? (
+          <span className="sl-sg-count">
+            <UserX size={14} /> {data.length} blocked
+          </span>
+        ) : undefined
+      }
     >
-      <form onSubmit={add} className="sl-terms-add">
-        <input
-          className="sl-input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Username to block"
-          aria-label="Username to block"
-          autoComplete="off"
-        />
+      <form onSubmit={add} className="sl-sg-inline">
+        <span className="sl-sf-affix">
+          <span>@</span>
+          <input
+            className="sl-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="username"
+            aria-label="Username to block"
+            autoComplete="off"
+          />
+        </span>
         <button type="submit" className="sl-btn" disabled={!name.trim()}>
           <UserX size={15} /> Block
         </button>
       </form>
       {isLoading ? (
-        <Skeleton height={60} radius={12} />
-      ) : !data || data.length === 0 ? (
-        <p className="sl-muted" style={{ margin: 0 }}>
-          You haven&apos;t blocked anyone. You can also block someone from a chat message&apos;s ⋯
-          menu.
-        </p>
+        <Skeleton height={100} radius={14} />
       ) : (
-        <ul className="sl-team">
-          {data.map((b) => (
-            <li key={b.username}>
-              <Avatar name={b.username} size={30} src={b.avatarUrl} />
-              <b>{b.displayName || b.username}</b>
-              <small className="sl-muted">
-                @{b.username} · since {new Date(b.blockedAt).toLocaleDateString()}
-              </small>
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm"
-                onClick={async () => {
-                  try {
-                    set(await api.account.unblock(b.username));
-                    toast.success(`Unblocked @${b.username}.`);
-                  } catch (err) {
-                    toast.error(errText(err));
-                  }
-                }}
-              >
-                Unblock
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Box flush>
+          {!data || data.length === 0 ? (
+            <div className="sl-sec-empty">
+              <span className="sl-sec-empty-ic">
+                <UserX size={18} />
+              </span>
+              <b>You haven&apos;t blocked anyone</b>
+              <span>You can also block someone from the ⋯ menu on a chat message.</span>
+            </div>
+          ) : (
+            <div className="sl-sg-table-wrap">
+              <table className="sl-sg-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Blocked on</th>
+                    <th>
+                      <span className="sl-sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.map((b) => (
+                    <tr key={b.username}>
+                      <td>
+                        <div className="sl-sg-who">
+                          <Avatar name={b.username} size={34} src={b.avatarUrl} />
+                          <span>
+                            <b>{b.displayName || b.username}</b>
+                            <small>@{b.username}</small>
+                          </span>
+                        </div>
+                      </td>
+                      <td className="sl-muted">{fmtDate(b.blockedAt)}</td>
+                      <td className="right">
+                        <button
+                          type="button"
+                          className="sl-btn sl-btn-sm"
+                          onClick={async () => {
+                            try {
+                              set(await api.account.unblock(b.username));
+                              toast.success(`Unblocked @${b.username}.`);
+                            } catch (err) {
+                              toast.error(errText(err));
+                            }
+                          }}
+                        >
+                          Unblock
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Box>
       )}
-    </Card>
+    </Group>
   );
 }
 
@@ -93,40 +131,54 @@ export function PrivacySection() {
 
   return (
     <>
-      <Card title="Your channel" desc="What other people can see on your channel page.">
+      <Group
+        id="visibility"
+        title="Your channel"
+        desc="What other people can see on your channel page."
+      >
         {!prefs ? (
-          <Skeleton height={48} radius={12} />
+          <Skeleton height={64} radius={14} />
         ) : (
-          <Row
-            title="Show liked replays on my channel"
-            desc="Adds a “Liked” tab to your channel listing the replays you've liked. You always see it yourself."
-          >
-            <Switch
-              label="Show liked replays on my channel"
-              checked={prefs.privacy.showLikes}
-              onChange={(v) =>
-                void update(
-                  { privacy: { showLikes: v } },
-                  v ? 'Liked replays are now public on your channel.' : 'Liked replays are private.'
-                )
-              }
-            />
-          </Row>
+          <Box flush>
+            <Row
+              htmlFor="set-likes"
+              title="Show liked replays on my channel"
+              desc="Adds a “Liked” tab listing the replays you've liked. You always see it yourself."
+            >
+              <Switch
+                id="set-likes"
+                label="Show liked replays on my channel"
+                checked={prefs.privacy.showLikes}
+                onChange={(v) =>
+                  void update(
+                    { privacy: { showLikes: v } },
+                    v
+                      ? 'Liked replays are now public on your channel.'
+                      : 'Liked replays are private.'
+                  )
+                }
+              />
+            </Row>
+          </Box>
         )}
-      </Card>
-      <Card
+      </Group>
+
+      <Group
+        id="history"
         title="Watch history"
         desc="Used for “Recently watched” and to resume replays where you stopped."
       >
         {!prefs ? (
-          <Skeleton height={80} radius={12} />
+          <Skeleton height={130} radius={14} />
         ) : (
-          <>
+          <Box flush>
             <Row
+              htmlFor="set-history"
               title="Pause watch history"
               desc="While paused, replays you watch aren't added and we don't remember where you stopped."
             >
               <Switch
+                id="set-history"
                 label="Pause watch history"
                 checked={prefs.privacy.historyPaused}
                 onChange={(v) =>
@@ -163,33 +215,38 @@ export function PrivacySection() {
                 <History size={14} /> Clear history
               </button>
             </Row>
-          </>
+          </Box>
         )}
-      </Card>
+      </Group>
 
       <Blocked />
 
-      <Card
+      <Group
+        id="data"
         title="Your data"
         desc="Get a copy of everything StreamLine stores about you, as a JSON file you can keep or move."
       >
-        <Row
-          title="Download your data"
-          desc="Profile, preferences, streams, replays, follows, chat messages, watch history, likes, notifications, reports you filed, blocked users and signed-in devices."
-        >
-          <a className="sl-btn sl-btn-sm" href={api.account.exportUrl()} download>
-            <Download size={14} /> Download
-          </a>
-        </Row>
-        <Row
-          title="Privacy policy"
-          desc="What we collect, why, how long we keep it and your rights."
-        >
-          <a className="sl-btn sl-btn-sm" href="/docs/privacy" target="_blank" rel="noopener">
-            Read <ExternalLink size={13} />
-          </a>
-        </Row>
-      </Card>
+        <Box flush>
+          <Row
+            icon={<Download size={17} />}
+            title="Download your data"
+            desc="Profile, preferences, streams, replays, follows, chat messages, watch history, likes, notifications, reports you filed, blocked users and signed-in devices."
+          >
+            <a className="sl-btn sl-btn-sm" href={api.account.exportUrl()} download>
+              Download
+            </a>
+          </Row>
+          <Row
+            icon={<FileText size={17} />}
+            title="Privacy policy"
+            desc="What we collect, why, how long we keep it and your rights."
+          >
+            <a className="sl-btn sl-btn-sm" href="/docs/privacy" target="_blank" rel="noopener">
+              Read <ExternalLink size={13} />
+            </a>
+          </Row>
+        </Box>
+      </Group>
     </>
   );
 }

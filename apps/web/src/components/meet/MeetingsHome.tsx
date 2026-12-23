@@ -5,27 +5,20 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
-  ChevronDown,
   Clock,
   Copy,
-  DoorOpen,
   EllipsisVertical,
+  History,
   Keyboard,
   Link2,
   Lock,
   LockOpen,
-  Mic,
-  MonitorUp,
-  Plus,
+  Radio,
   RotateCcw,
   Settings2,
   Share2,
-  ShieldCheck,
-  Smile,
   UserCheck,
-  Users,
   Video,
-  VideoOff,
   X,
   Zap
 } from 'lucide-react';
@@ -66,8 +59,8 @@ function JoinBox() {
     router.push(`/meet/${code}`);
   };
   return (
-    <form className="sl-mh-join" onSubmit={submit} noValidate>
-      <span className={`sl-mh-join-field ${error ? 'error' : ''}`}>
+    <form className="sl-joinbox" onSubmit={submit} noValidate>
+      <span className={`sl-joinbox-field ${error ? 'error' : ''}`}>
         <Keyboard size={18} />
         <input
           value={value}
@@ -93,7 +86,7 @@ function JoinBox() {
         {value && (
           <button
             type="button"
-            className="sl-mh-join-clear"
+            className="sl-joinbox-clear"
             onClick={() => setValue('')}
             aria-label="Clear"
           >
@@ -103,13 +96,13 @@ function JoinBox() {
       </span>
       <button
         type="submit"
-        className={`sl-mh-join-btn ${code ? 'ready' : ''}`}
+        className={`sl-btn ${code ? 'sl-btn-primary' : ''}`}
         disabled={!value.trim()}
       >
         Join
       </button>
       {error && (
-        <p className="sl-mh-join-error" role="alert">
+        <p className="sl-joinbox-error" role="alert">
           {error}
         </p>
       )}
@@ -117,75 +110,22 @@ function JoinBox() {
   );
 }
 
-/** A small, decorative call: what a meeting looks like. */
-function HeroArt({ user }: { user: SafeUser }) {
-  const tiles = [
-    { name: user.username, src: user.avatarUrl, cls: 't1', speaking: true },
-    { name: 'Alex', src: null, cls: 't2' },
-    { name: 'Sam', src: null, cls: 't3', muted: true },
-    { name: 'Riya', src: null, cls: 't4' }
-  ];
-  return (
-    <div className="sl-mh-art" aria-hidden="true">
-      <div className="sl-mh-art-window">
-        <div className="sl-mh-art-top">
-          <span className="sl-mh-art-live">
-            <i /> 4 in the call
-          </span>
-          <span className="sl-mh-art-code">kqd-mzrw-tpa</span>
-        </div>
-        <div className="sl-mh-art-grid">
-          {tiles.map((t) => (
-            <div key={t.cls} className={`sl-mh-art-tile ${t.cls} ${t.speaking ? 'speaking' : ''}`}>
-              <Avatar name={t.name} src={t.src} size={44} />
-              <span className="sl-mh-art-name">
-                {t.muted ? <VideoOff size={10} /> : <Mic size={10} />}
-                {t.name}
-              </span>
-            </div>
-          ))}
-        </div>
-        <div className="sl-mh-art-bar">
-          <span>
-            <Mic size={12} />
-          </span>
-          <span>
-            <Video size={12} />
-          </span>
-          <span>
-            <MonitorUp size={12} />
-          </span>
-          <span>
-            <Smile size={12} />
-          </span>
-          <span className="end" />
-        </div>
-      </div>
-      <span className="sl-mh-art-float f1">🎉</span>
-      <span className="sl-mh-art-float f2">👋</span>
-      <span className="sl-mh-art-chip">
-        <ShieldCheck size={14} /> Only people you let in
-      </span>
-    </div>
-  );
-}
-
 /* ---------------- meeting cards ---------------- */
 
 function People({ people, total }: { people: MeetingPerson[]; total: number }) {
-  if (total === 0) return <span className="sl-mh-empty-call">Nobody in the call yet</span>;
+  if (total === 0) return <span className="sl-mcard-nobody">Nobody in the call yet</span>;
   const shown = people.slice(0, 4);
   const more = total - shown.length;
   return (
     <span
-      className="sl-mh-people"
+      className="sl-mcard-people"
       title={people.map((p) => p.displayName || p.username).join(', ')}
     >
-      <span className="sl-mh-stack">
+      <span className="sl-mcard-stack">
         {shown.map((p) => (
           <Avatar key={p.id} name={p.username} src={p.avatarUrl} size={26} />
         ))}
-        {more > 0 && <span className="sl-mh-more">+{more}</span>}
+        {more > 0 && <span className="sl-mcard-more">+{more}</span>}
       </span>
       <span>{total} in the call</span>
     </span>
@@ -235,20 +175,20 @@ function MeetingCard({
   };
 
   return (
-    <article className={`sl-mh-card ${live ? 'live' : ''}`}>
-      <header className="sl-mh-card-top">
-        <span className={`sl-mh-status ${live ? 'live' : ''}`}>
+    <article className={`sl-mcard ${live ? 'live' : ''}`}>
+      <header className="sl-mcard-top">
+        <span className={`sl-mcard-status ${live ? 'live' : ''}`}>
           <i />
           {live ? 'Live now' : 'Open'}
         </span>
-        <span className="sl-mh-card-flags">
+        <span className="sl-mcard-flags">
           {m.locked && (
-            <span className="sl-mh-flag" title="Locked: nobody new can join">
+            <span className="sl-mcard-flag" title="Locked: nobody new can join">
               <Lock size={12} /> Locked
             </span>
           )}
           {m.waitingRoom && !m.locked && (
-            <span className="sl-mh-flag" title="People ask to join">
+            <span className="sl-mcard-flag" title="People ask to join">
               <UserCheck size={12} /> Waiting room
             </span>
           )}
@@ -259,7 +199,7 @@ function MeetingCard({
           trigger={
             <button
               type="button"
-              className="sl-icon-btn sl-mh-card-menu"
+              className="sl-icon-btn sl-mcard-menu"
               aria-label={`Options for ${m.title}`}
             >
               <EllipsisVertical size={17} />
@@ -304,19 +244,19 @@ function MeetingCard({
         </Menu>
       </header>
 
-      <div className="sl-mh-card-body">
+      <div className="sl-mcard-body">
         <h3>{m.title}</h3>
-        {m.description && <p className="sl-mh-card-desc">{m.description}</p>}
-        <p className="sl-mh-card-meta">
+        {m.description && <p className="sl-mcard-desc">{m.description}</p>}
+        <p className="sl-mcard-meta">
           {m.isHost ? 'You are the host' : `Hosted by ${m.host.displayName || m.host.username}`}
           <span aria-hidden="true">·</span>
           <Clock size={12} /> Started {timeAgo(m.createdAt)}
         </p>
       </div>
 
-      <footer className="sl-mh-card-foot">
+      <footer className="sl-mcard-foot">
         <People people={m.people ?? []} total={m.inCall} />
-        <span className="sl-mh-card-actions">
+        <span className="sl-mcard-actions">
           <button type="button" className="sl-btn sl-btn-sm" onClick={() => onShare(m)}>
             <Share2 size={14} /> Invite
           </button>
@@ -335,11 +275,11 @@ function MeetingCard({
 
 function RecentRow({ m, onAgain, busy }: { m: MeetingDTO; onAgain: () => void; busy: boolean }) {
   return (
-    <li className="sl-mh-recent-row">
-      <span className="sl-mh-recent-ic">
+    <li className="sl-rowlist-item">
+      <span className="sl-rowlist-ic">
         <Video size={16} />
       </span>
-      <span className="sl-mh-recent-body">
+      <span className="sl-rowlist-body">
         <b>{m.title}</b>
         <small>
           Ended {timeAgo(m.endedAt ?? m.createdAt)}
@@ -355,24 +295,6 @@ function RecentRow({ m, onAgain, busy }: { m: MeetingDTO; onAgain: () => void; b
 }
 
 /* ---------------- page ---------------- */
-
-const STEPS = [
-  {
-    icon: <Plus size={18} />,
-    title: 'Start a meeting',
-    text: 'One click, or set a name and options first.'
-  },
-  {
-    icon: <Link2 size={18} />,
-    title: 'Send the link',
-    text: 'Copy it, or share it on WhatsApp or by email.'
-  },
-  {
-    icon: <DoorOpen size={18} />,
-    title: 'Let people in',
-    text: 'They ask to join and you admit them.'
-  }
-];
 
 export function MeetingsHome({ user }: { user: SafeUser }) {
   const router = useRouter();
@@ -436,101 +358,95 @@ export function MeetingsHome({ user }: { user: SafeUser }) {
     (a, b) => Number(b.inCall > 0) - Number(a.inCall > 0) || b.createdAt.localeCompare(a.createdAt)
   );
 
-  return (
-    <div className="sl-mh">
-      <section className="sl-mh-hero">
-        <div className="sl-mh-hero-text">
-          <span className="sl-mh-kicker">
-            <ShieldCheck size={14} /> Private · Invite only · Never recorded
-          </span>
-          <h1>Video calls with your people</h1>
-          <p>
-            Start a call in one click, send the link, and you are together: cameras, microphones and
-            screens, in real time.
-          </p>
+  const startInstant = () =>
+    void create(
+      { title: instantTitle(name), waitingRoom: true, guestsCanShareScreen: true },
+      'instant'
+    );
 
-          <div className="sl-mh-cta">
-            <Menu
-              align="start"
-              width={290}
-              trigger={
-                <button
-                  type="button"
-                  className="sl-btn sl-btn-primary sl-btn-lg sl-mh-new"
-                  disabled={busy !== null}
-                >
-                  <Video size={18} />
-                  {busy === 'instant' ? 'Starting…' : 'New meeting'}
-                  <ChevronDown size={16} />
-                </button>
-              }
-            >
-              <MenuItem
-                icon={<Zap size={16} />}
-                onSelect={() =>
-                  void create(
-                    { title: instantTitle(name), waitingRoom: true, guestsCanShareScreen: true },
-                    'instant'
-                  )
-                }
-              >
-                <span className="sl-mh-menu-text">
-                  <b>Start an instant meeting</b>
-                  <small>Join right away with the usual settings</small>
-                </span>
-              </MenuItem>
-              <MenuItem
-                icon={<Link2 size={16} />}
-                onSelect={() =>
-                  setCustomize({ open: true, initial: { title: instantTitle(name) } })
-                }
-              >
-                <span className="sl-mh-menu-text">
-                  <b>Create a meeting for later</b>
-                  <small>Get a link to share now, join when you like</small>
-                </span>
-              </MenuItem>
-              <MenuItem
-                icon={<Settings2 size={16} />}
-                onSelect={() => setCustomize({ open: true })}
-              >
-                <span className="sl-mh-menu-text">
-                  <b>Set up and start</b>
-                  <small>Name, description, waiting room, presenting</small>
-                </span>
-              </MenuItem>
-            </Menu>
-            <JoinBox />
-          </div>
-          <ul className="sl-mh-points">
-            <li>
-              <Users size={14} /> Up to 20 people
-            </li>
-            <li>
-              <MonitorUp size={14} /> Screen sharing with sound
-            </li>
-            <li>
-              <VideoOff size={14} /> Chat is never saved
-            </li>
-          </ul>
+  return (
+    <div className="sl-meet">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">Meetings</div>
+          <h1 className="sl-ph-title">Meetings</h1>
+          <p>
+            Private video calls for up to 20 people. Only people you let in can join, and nothing is
+            recorded.
+          </p>
         </div>
-        <HeroArt user={user} />
+        <div className="sl-ph-actions">
+          <JoinBox />
+        </div>
+      </header>
+
+      <section className="sl-sec" aria-labelledby="mt-start">
+        <h2 className="sl-sec-head" id="mt-start">
+          <Video size={16} /> Start a meeting
+        </h2>
+        <div className="sl-sec-body sl-cols-3">
+          <button
+            type="button"
+            className="sl-opt primary"
+            onClick={startInstant}
+            disabled={busy !== null}
+          >
+            <span className="sl-opt-ic">
+              <Zap size={18} />
+            </span>
+            <span className="sl-opt-text">
+              <b>{busy === 'instant' ? 'Starting…' : 'Start an instant meeting'}</b>
+              <small>Join right away with the usual settings</small>
+            </span>
+            <ArrowRight size={16} className="sl-opt-go" />
+          </button>
+          <button
+            type="button"
+            className="sl-opt"
+            onClick={() => setCustomize({ open: true, initial: { title: instantTitle(name) } })}
+            disabled={busy !== null}
+          >
+            <span className="sl-opt-ic">
+              <Link2 size={18} />
+            </span>
+            <span className="sl-opt-text">
+              <b>Create a meeting for later</b>
+              <small>Get a link to share now, join when you like</small>
+            </span>
+            <ArrowRight size={16} className="sl-opt-go" />
+          </button>
+          <button
+            type="button"
+            className="sl-opt"
+            onClick={() => setCustomize({ open: true })}
+            disabled={busy !== null}
+          >
+            <span className="sl-opt-ic">
+              <Settings2 size={18} />
+            </span>
+            <span className="sl-opt-text">
+              <b>Set up and start</b>
+              <small>Name, description, waiting room, presenting</small>
+            </span>
+            <ArrowRight size={16} className="sl-opt-go" />
+          </button>
+        </div>
       </section>
 
       {isLoading ? (
-        <section className="sl-mh-section">
-          <div className="sl-mh-cards">
-            <Skeleton height={190} radius={20} />
-            <Skeleton height={190} radius={20} />
+        <section className="sl-sec" aria-label="Loading meetings">
+          <div className="sl-sec-body sl-cols-2">
+            <Skeleton height={176} radius={12} />
+            <Skeleton height={176} radius={12} />
           </div>
         </section>
       ) : now.length > 0 ? (
-        <section className="sl-mh-section" aria-labelledby="mh-now">
-          <div className="sl-mh-section-head">
-            <h2 id="mh-now">Happening now</h2>
-            <span>{now.length === 1 ? '1 meeting' : `${now.length} meetings`}</span>
-          </div>
-          <div className="sl-mh-cards" data-count={now.length}>
+        <section className="sl-sec" aria-labelledby="mt-now">
+          <h2 className="sl-sec-head" id="mt-now">
+            <Radio size={16} /> Happening now
+            <span className="sl-sec-count">{now.length}</span>
+          </h2>
+          <div className="sl-sec-body sl-cols-2">
             {now.map((m) => (
               <MeetingCard
                 key={m.id}
@@ -543,71 +459,48 @@ export function MeetingsHome({ user }: { user: SafeUser }) {
         </section>
       ) : null}
 
-      <div className="sl-mh-lower">
-        <section className="sl-mh-panel" aria-labelledby="mh-recent">
-          <div className="sl-mh-section-head">
-            <h2 id="mh-recent">Recent meetings</h2>
-          </div>
-          {recent.length > 0 ? (
-            <ul className="sl-mh-recent">
-              {recent.map((m) => (
-                <RecentRow
-                  key={m.id}
-                  m={m}
-                  busy={busy !== null}
-                  onAgain={() => {
-                    void create(
-                      {
-                        title: m.title,
-                        description: m.description ?? undefined,
-                        waitingRoom: m.waitingRoom,
-                        guestsCanShareScreen: m.guestsCanShareScreen
-                      },
-                      'instant'
-                    );
-                  }}
-                />
-              ))}
-            </ul>
-          ) : (
-            <div className="sl-mh-none">
-              <span className="sl-mh-none-ic">
-                <Clock size={20} />
-              </span>
-              <b>No meetings yet</b>
-              <span>
-                Meetings you host show up here, so you can start them again with the same settings.
-              </span>
-            </div>
-          )}
-        </section>
-
-        <section className="sl-mh-panel" aria-labelledby="mh-how">
-          <div className="sl-mh-section-head">
-            <h2 id="mh-how">How it works</h2>
-          </div>
-          <ol className="sl-mh-steps">
-            {STEPS.map((s, i) => (
-              <li key={s.title}>
-                <span className="sl-mh-step-ic">{s.icon}</span>
-                <span>
-                  <b>
-                    {i + 1}. {s.title}
-                  </b>
-                  <small>{s.text}</small>
+      <section className="sl-sec" aria-labelledby="mt-recent">
+        <h2 className="sl-sec-head" id="mt-recent">
+          <History size={16} /> Recent meetings
+        </h2>
+        <div className="sl-sec-body">
+          <div className="sl-sec-card">
+            {recent.length > 0 ? (
+              <ul className="sl-rowlist">
+                {recent.map((m) => (
+                  <RecentRow
+                    key={m.id}
+                    m={m}
+                    busy={busy !== null}
+                    onAgain={() => {
+                      void create(
+                        {
+                          title: m.title,
+                          description: m.description ?? undefined,
+                          waitingRoom: m.waitingRoom,
+                          guestsCanShareScreen: m.guestsCanShareScreen
+                        },
+                        'instant'
+                      );
+                    }}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <div className="sl-sec-empty">
+                <span className="sl-sec-empty-ic">
+                  <Clock size={18} />
                 </span>
-              </li>
-            ))}
-          </ol>
-          <div className="sl-mh-privacy">
-            <ShieldCheck size={18} />
-            <span>
-              Video only passes through this platform&apos;s own meeting server. Nothing is
-              recorded, transcribed or listed, and meetings never appear on your channel.
-            </span>
+                <b>No meetings yet</b>
+                <span>
+                  Meetings you host show up here, so you can start them again with the same
+                  settings.
+                </span>
+              </div>
+            )}
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
       <CustomizeDialog
         open={customize.open}

@@ -2,23 +2,28 @@
 
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
-import { Monitor, Moon, Sun } from 'lucide-react';
 import type { VideoQualityPreference } from '@streamline/types';
 import { Skeleton } from '@/components/app/primitives';
-import { Card, Row, Switch } from './shared';
+import { Box, Choice, Group, Row, Switch } from './shared';
 import { usePreferences } from './NotificationsSection';
 
 /** Keys the player and pages read locally (kept in sync with the account preferences). */
 export const LOCAL_QUALITY = 'sl-quality';
 export const LOCAL_AUTOPLAY = 'sl-autoplay-next';
 
-const QUALITIES: [VideoQualityPreference, string][] = [
-  ['auto', 'Auto (recommended)'],
-  ['1080p', '1080p'],
-  ['720p', '720p'],
-  ['480p', '480p (saves data)'],
-  ['360p', '360p (lowest data)']
+const QUALITIES: [VideoQualityPreference, string, string][] = [
+  ['auto', 'Auto', 'Recommended. Picks the best quality your connection can handle.'],
+  ['1080p', '1080p', 'Full HD when the stream offers it.'],
+  ['720p', '720p', 'HD. A good balance of picture and data.'],
+  ['480p', '480p', 'Saves data on mobile connections.'],
+  ['360p', '360p', 'Lowest data use.']
 ];
+
+const THEMES = [
+  ['light', 'Light'],
+  ['dark', 'Dark'],
+  ['system', 'System']
+] as const;
 
 const SHORTCUTS: [string, string][] = [
   ['Space / K', 'Play or pause'],
@@ -46,86 +51,108 @@ export function PlaybackSection() {
 
   return (
     <>
-      <Card title="Appearance">
-        <Row title="Theme" desc="System follows your device's light or dark setting.">
-          <div className="sl-seg" role="radiogroup" aria-label="Theme">
-            {(
-              [
-                ['dark', 'Dark', <Moon key="d" size={14} />],
-                ['light', 'Light', <Sun key="l" size={14} />],
-                ['system', 'System', <Monitor key="s" size={14} />]
-              ] as const
-            ).map(([v, label, icon]) => (
+      <Group
+        id="theme"
+        title="Theme"
+        desc="System follows your device's light or dark setting. Saved on this device."
+      >
+        <div className="sl-theme-opts" role="radiogroup" aria-label="Theme">
+          {THEMES.map(([v, label]) => {
+            const on = mounted && theme === v;
+            return (
               <button
                 key={v}
                 type="button"
                 role="radio"
-                aria-checked={mounted && theme === v}
-                className={mounted && theme === v ? 'on' : ''}
+                aria-checked={on}
+                className={`sl-theme-opt${on ? ' on' : ''}`}
                 onClick={() => setTheme(v)}
               >
-                {icon} {label}
+                <span className="sl-theme-art">
+                  <span className={`sl-theme-win ${v}`}>
+                    <i />
+                    <i />
+                  </span>
+                </span>
+                <span className="sl-theme-lbl">
+                  {label}
+                  <span className="sl-sg-radio-dot" aria-hidden="true" />
+                </span>
               </button>
-            ))}
-          </div>
-        </Row>
-      </Card>
+            );
+          })}
+        </div>
+      </Group>
 
-      <Card title="Video" desc="Saved to your account, so they apply on every device.">
+      <Group
+        id="quality"
+        title="Default quality"
+        desc="Applies when a video starts. You can still change it in the player. Saved to your account, so it works on every device."
+      >
         {!prefs ? (
-          <Skeleton height={120} radius={14} />
+          <Skeleton height={240} radius={14} />
         ) : (
-          <>
-            <Row
-              title="Default quality"
-              desc="Auto picks the best quality your connection can handle. A fixed quality applies when a video starts; you can still change it in the player."
-            >
-              <select
-                className="sl-input"
-                value={prefs.playback.quality}
-                onChange={(e) =>
-                  void update({ playback: { quality: e.target.value as VideoQualityPreference } })
+          <Box flush>
+            {QUALITIES.map(([v, label, desc]) => (
+              <Choice
+                key={v}
+                name="quality"
+                checked={prefs.playback.quality === v}
+                onChange={() =>
+                  void update({ playback: { quality: v } }, `Default quality set to ${label}.`)
                 }
-                aria-label="Default quality"
-              >
-                {QUALITIES.map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </Row>
+                title={label}
+                desc={desc}
+              />
+            ))}
+          </Box>
+        )}
+      </Group>
+
+      <Group id="autoplay" title="Autoplay" desc="What happens when a replay finishes.">
+        {!prefs ? (
+          <Skeleton height={64} radius={14} />
+        ) : (
+          <Box flush>
             <Row
+              htmlFor="set-autoplay"
               title="Autoplay next replay"
-              desc="When a replay ends, play the next one after a short countdown."
+              desc="Play the next replay after a short countdown."
             >
               <Switch
+                id="set-autoplay"
                 label="Autoplay next replay"
                 checked={prefs.playback.autoplayNext}
                 onChange={(v) => void update({ playback: { autoplayNext: v } })}
               />
             </Row>
-          </>
+          </Box>
         )}
-      </Card>
+      </Group>
 
-      <Card title="Keyboard shortcuts" desc="Click the player first so it has focus.">
-        <dl className="sl-shortcuts">
-          {SHORTCUTS.map(([k, d]) => (
-            <div key={k}>
-              <dt>
-                {k.split(' / ').map((part, i) => (
-                  <span key={part}>
-                    {i > 0 && <span className="sl-muted"> / </span>}
-                    <kbd>{part}</kbd>
-                  </span>
-                ))}
-              </dt>
-              <dd>{d}</dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
+      <Group
+        id="shortcuts"
+        title="Keyboard shortcuts"
+        desc="Work in the player. Click the video first so it has focus."
+      >
+        <Box flush>
+          <dl className="sl-sg-keys">
+            {SHORTCUTS.map(([k, d]) => (
+              <div key={k}>
+                <dd>{d}</dd>
+                <dt>
+                  {k.split(' / ').map((part, i) => (
+                    <span key={part}>
+                      {i > 0 && <span className="sl-muted"> or </span>}
+                      <kbd>{part}</kbd>
+                    </span>
+                  ))}
+                </dt>
+              </div>
+            ))}
+          </dl>
+        </Box>
+      </Group>
     </>
   );
 }

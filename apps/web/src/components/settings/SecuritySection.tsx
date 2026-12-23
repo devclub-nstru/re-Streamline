@@ -3,11 +3,11 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, Laptop, LogOut, Smartphone, Tablet } from 'lucide-react';
+import { Eye, EyeOff, Laptop, LogOut, ShieldCheck, Smartphone, Tablet } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Skeleton, toast, useConfirm } from '@/components/app/primitives';
-import { Card, ago, errText } from './shared';
+import { Box, Field, Group, Pill, ago, errText, fmtDate } from './shared';
 
 /** Rough strength: length plus character variety. */
 function strength(p: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
@@ -21,7 +21,7 @@ function strength(p: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
   return { score, label: ['Too short', 'Weak', 'Fair', 'Good', 'Strong'][score] };
 }
 
-function PasswordCard() {
+function PasswordGroup() {
   const { setUser } = useSession();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -30,6 +30,7 @@ function PasswordCard() {
   const [busy, setBusy] = useState(false);
   const st = strength(next);
   const mismatch = confirmPw.length > 0 && confirmPw !== next;
+  const filled = !!(current || next || confirmPw);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -49,10 +50,13 @@ function PasswordCard() {
   };
 
   return (
-    <Card title="Password" desc="Changing your password signs out every other device.">
-      <form onSubmit={submit} className="sl-set-form sl-set-narrow">
-        <label className="sl-field">
-          <span>Current password</span>
+    <Group
+      id="password"
+      title="Password"
+      desc="Use at least 8 characters. Changing it signs you out on every other device."
+    >
+      <form onSubmit={submit} className="sl-sg-stack">
+        <Field label="Current password">
           <input
             className="sl-input"
             type={show ? 'text' : 'password'}
@@ -60,52 +64,62 @@ function PasswordCard() {
             value={current}
             onChange={(e) => setCurrent(e.target.value)}
           />
-        </label>
-        <label className="sl-field">
-          <span>New password</span>
-          <div className="sl-set-pw">
+        </Field>
+        <div className="sl-sf-grid">
+          <Field
+            label="New password"
+            hint={!next ? 'A long passphrase is stronger than symbols.' : undefined}
+          >
+            <span className="sl-sf-affix end">
+              <input
+                className="sl-input"
+                type={show ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+              />
+              <button
+                type="button"
+                className="sl-icon-btn"
+                aria-label={show ? 'Hide passwords' : 'Show passwords'}
+                onClick={() => setShow((s) => !s)}
+              >
+                {show ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </span>
+            {next && (
+              <span className={`sl-pw-meter s${st.score}`} aria-live="polite">
+                <i />
+                <i />
+                <i />
+                <i />
+                <small>{st.label}</small>
+              </span>
+            )}
+          </Field>
+          <Field
+            label="Confirm new password"
+            error={mismatch ? "Passwords don't match." : undefined}
+          >
             <input
               className="sl-input"
               type={show ? 'text' : 'password'}
               autoComplete="new-password"
-              value={next}
-              onChange={(e) => setNext(e.target.value)}
+              value={confirmPw}
+              onChange={(e) => setConfirmPw(e.target.value)}
             />
+          </Field>
+        </div>
+        <div className="sl-sg-btns end">
+          {filled && (
             <button
               type="button"
-              className="sl-icon-btn"
-              aria-label={show ? 'Hide passwords' : 'Show passwords'}
-              onClick={() => setShow((s) => !s)}
+              className="sl-btn"
+              onClick={() => (setCurrent(''), setNext(''), setConfirmPw(''))}
             >
-              {show ? <EyeOff size={16} /> : <Eye size={16} />}
+              Clear
             </button>
-          </div>
-          {next && (
-            <div className={`sl-pw-meter s${st.score}`} aria-live="polite">
-              <i />
-              <i />
-              <i />
-              <i />
-              <small>{st.label}</small>
-            </div>
           )}
-          <small className="sl-field-note">
-            At least 8 characters. A longer passphrase is stronger than symbols.
-          </small>
-        </label>
-        <label className="sl-field">
-          <span>Confirm new password</span>
-          <input
-            className="sl-input"
-            type={show ? 'text' : 'password'}
-            autoComplete="new-password"
-            value={confirmPw}
-            onChange={(e) => setConfirmPw(e.target.value)}
-          />
-          {mismatch && <small className="sl-field-error">Passwords don&apos;t match.</small>}
-        </label>
-        <div className="sl-set-save">
-          <span />
           <button
             type="submit"
             className="sl-btn sl-btn-primary"
@@ -115,11 +129,13 @@ function PasswordCard() {
           </button>
         </div>
       </form>
-    </Card>
+    </Group>
   );
 }
 
-function SessionsCard() {
+const SHOW = 5;
+
+function DevicesGroup() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const router = useRouter();
@@ -128,7 +144,13 @@ function SessionsCard() {
     queryKey: ['account', 'sessions'],
     queryFn: api.account.sessions
   });
+  const [showAll, setShowAll] = useState(false);
   const others = (data ?? []).filter((s) => !s.current).length;
+  // This device first, then the most recently active.
+  const sorted = [...(data ?? [])].sort(
+    (a, b) => Number(b.current) - Number(a.current) || b.lastActiveAt.localeCompare(a.lastActiveAt)
+  );
+  const shown = showAll ? sorted : sorted.slice(0, SHOW);
 
   const revoke = async (id: string, current: boolean) => {
     if (current) {
@@ -149,166 +171,138 @@ function SessionsCard() {
     }
   };
 
+  const signOutOthers = async () => {
+    const ok = await confirm({
+      title: `Sign out ${others} other device${others === 1 ? '' : 's'}?`,
+      description: 'This device stays signed in.',
+      confirmLabel: 'Sign out others'
+    });
+    if (!ok) return;
+    try {
+      const n = await api.account.revokeOtherSessions();
+      toast.success(`${n} device${n === 1 ? '' : 's'} signed out.`);
+      void qc.invalidateQueries({ queryKey: ['account', 'sessions'] });
+    } catch (err) {
+      toast.error(errText(err));
+    }
+  };
+
   return (
-    <Card
+    <Group
+      id="devices"
       title="Where you're signed in"
       desc="Devices that can use your account. Sign out any you don't recognise, then change your password."
-      actions={
-        others > 0 && (
-          <button
-            type="button"
-            className="sl-btn sl-btn-sm"
-            onClick={async () => {
-              const ok = await confirm({
-                title: `Sign out ${others} other device${others === 1 ? '' : 's'}?`,
-                description: 'This device stays signed in.',
-                confirmLabel: 'Sign out others'
-              });
-              if (!ok) return;
-              try {
-                const n = await api.account.revokeOtherSessions();
-                toast.success(`${n} device${n === 1 ? '' : 's'} signed out.`);
-                void qc.invalidateQueries({ queryKey: ['account', 'sessions'] });
-              } catch (err) {
-                toast.error(errText(err));
-              }
-            }}
-          >
-            <LogOut size={14} /> Sign out all others
-          </button>
+      aside={
+        data && (
+          <span className="sl-sg-count">
+            <ShieldCheck size={14} /> {data.length} active session{data.length === 1 ? '' : 's'}
+          </span>
         )
       }
     >
       {isLoading ? (
-        <Skeleton height={120} radius={14} />
+        <Skeleton height={180} radius={14} />
       ) : (
-        <ul className="sl-sessions">
-          {(data ?? []).map((s) => (
-            <li key={s.id} className={s.current ? 'current' : ''}>
-              <span className="sl-session-ic">
-                {s.device === 'mobile' ? (
-                  <Smartphone size={18} />
-                ) : s.device === 'tablet' ? (
-                  <Tablet size={18} />
+        <Box
+          flush
+          foot={
+            others > 0 ? (
+              <>
+                {sorted.length > SHOW ? (
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-sm sl-btn-quiet sl-sg-foot-first"
+                    aria-expanded={showAll}
+                    onClick={() => setShowAll((v) => !v)}
+                  >
+                    {showAll ? 'Show fewer' : `Show all ${sorted.length}`}
+                  </button>
                 ) : (
-                  <Laptop size={18} />
+                  <span className="sl-muted">
+                    {others} other device{others === 1 ? '' : 's'}
+                  </span>
                 )}
-              </span>
-              <div>
-                <b>
-                  {s.browser} on {s.os}
-                  {s.current && <span className="sl-state sl-state-ok">This device</span>}
-                </b>
-                <small>
-                  {s.current ? 'Active now' : ago(s.lastActiveAt)}
-                  {s.ip ? ` · ${s.ip}` : ''} · signed in{' '}
-                  {new Date(s.createdAt).toLocaleDateString()}
-                </small>
-              </div>
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm"
-                onClick={() => void revoke(s.id, s.current)}
-              >
-                Sign out
-              </button>
-            </li>
-          ))}
-          {data?.length === 0 && <li className="sl-muted">No active sessions.</li>}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-function DeleteCard() {
-  const { user, setUser } = useSession();
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState('');
-  const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState(false);
-  if (!user) return null;
-  return (
-    <Card
-      title="Delete account"
-      danger
-      desc="Permanently deletes your account, channel, streams, replays, chat messages, follows and watch history. This can't be undone."
-    >
-      {!open ? (
-        <div>
-          <button type="button" className="sl-btn sl-btn-danger" onClick={() => setOpen(true)}>
-            Delete my account…
-          </button>
-          <p className="sl-muted" style={{ margin: '10px 0 0', fontSize: 13 }}>
-            Want a copy first? <a href={api.account.exportUrl()}>Download your data</a>.
-          </p>
-        </div>
-      ) : (
-        <form
-          className="sl-set-form sl-set-narrow"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            try {
-              await api.account.deleteAccount(password);
-              setUser(null);
-              router.replace('/');
-            } catch (err) {
-              toast.error(errText(err));
-              setBusy(false);
-            }
-          }}
+                <button type="button" className="sl-btn sl-btn-sm" onClick={signOutOthers}>
+                  <LogOut size={14} /> Sign out all others
+                </button>
+              </>
+            ) : undefined
+          }
         >
-          <label className="sl-field">
-            <span>
-              Type <code>{user.username}</code> to confirm
-            </span>
-            <input
-              className="sl-input"
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              autoComplete="off"
-            />
-          </label>
-          <label className="sl-field">
-            <span>Password</span>
-            <input
-              className="sl-input"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <div className="sl-row" style={{ gap: 8, justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              className="sl-btn"
-              onClick={() => (setOpen(false), setPassword(''), setTyped(''))}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="sl-btn sl-btn-danger-solid"
-              disabled={busy || typed !== user.username || !password}
-            >
-              {busy ? 'Deleting…' : 'Delete forever'}
-            </button>
-          </div>
-        </form>
+          {!data || data.length === 0 ? (
+            <div className="sl-sec-empty">No active sessions.</div>
+          ) : (
+            <div className="sl-sg-table-wrap">
+              <table className="sl-sg-table">
+                <thead>
+                  <tr>
+                    <th>Device</th>
+                    <th className="hide-sm">Last active</th>
+                    <th className="hide-sm">Signed in</th>
+                    <th>
+                      <span className="sl-sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <div className="sl-sg-who">
+                          <span className="sl-sg-row-ic">
+                            {s.device === 'mobile' ? (
+                              <Smartphone size={17} />
+                            ) : s.device === 'tablet' ? (
+                              <Tablet size={17} />
+                            ) : (
+                              <Laptop size={17} />
+                            )}
+                          </span>
+                          <span>
+                            <b>
+                              {s.browser} on {s.os}
+                            </b>
+                            <small>{s.ip ?? 'Unknown network'}</small>
+                            <small className="show-sm">
+                              {s.current ? 'This device' : ago(s.lastActiveAt)}
+                            </small>
+                          </span>
+                        </div>
+                      </td>
+                      <td className="hide-sm">
+                        {s.current ? (
+                          <Pill tone="ok">This device</Pill>
+                        ) : (
+                          <span className="sl-muted">{ago(s.lastActiveAt)}</span>
+                        )}
+                      </td>
+                      <td className="sl-muted hide-sm">{fmtDate(s.createdAt)}</td>
+                      <td className="right">
+                        <button
+                          type="button"
+                          className="sl-btn sl-btn-sm"
+                          onClick={() => void revoke(s.id, s.current)}
+                        >
+                          Sign out
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Box>
       )}
-    </Card>
+    </Group>
   );
 }
 
 export function SecuritySection() {
   return (
     <>
-      <PasswordCard />
-      <SessionsCard />
-      <DeleteCard />
+      <PasswordGroup />
+      <DevicesGroup />
     </>
   );
 }

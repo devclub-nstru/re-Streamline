@@ -51,13 +51,18 @@ export function StudioShell({ children }: { children: ReactNode }) {
   return (
     <ShellFrame
       home="/studio"
-      badge="Studio"
+      badge={
+        <>
+          <Clapperboard size={13} /> Creator
+        </>
+      }
+      badgeTone="creator"
       groups={GROUPS}
       sidebarFooter={
         <div className="sl-side-account">
           <Link href="/" className="sl-nav-item">
             <ArrowLeft size={21} />
-            Back to StreamLine
+            <span className="sl-nav-text">Back to StreamLine</span>
           </Link>
           <ProfileCard />
         </div>

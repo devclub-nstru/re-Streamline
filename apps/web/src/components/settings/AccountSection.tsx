@@ -1,243 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import Link from 'next/link';
-import { Camera, ExternalLink, Link2, Plus, Smile, Trash2 } from 'lucide-react';
-import type { ProfileLink } from '@streamline/types';
+import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { AtSign, CalendarDays, Copy, Download, Fingerprint, Mail } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { Avatar } from '@/components/app/ui';
 import { toast } from '@/components/app/primitives';
 import { VerifyBanner } from '@/components/app/VerifyBanner';
-import { PresetPicker } from '@/components/app/PresetPicker';
-import { AVATAR_PRESETS } from '@/lib/presets';
-import { Card, errText } from './shared';
+import { Box, Field, Group, Pill, Row, errText, fmtDate } from './shared';
 
 const COOLDOWN_DAYS = 30;
 
-function ProfileCard() {
-  const { user, setUser } = useSession();
-  const [displayName, setDisplayName] = useState('');
-  const [bio, setBio] = useState('');
-  const [links, setLinks] = useState<ProfileLink[]>([]);
-  const [gallery, setGallery] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const file = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!user) return;
-    setDisplayName(user.displayName ?? '');
-    setBio(user.bio ?? '');
-    setLinks(user.links ?? []);
-  }, [user?.id]); // eslint-disable-line
-
-  if (!user) return null;
-  const dirty =
-    displayName.trim() !== (user.displayName ?? '') ||
-    bio.trim() !== (user.bio ?? '') ||
-    JSON.stringify(links) !== JSON.stringify(user.links ?? []);
-
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy('save');
-    try {
-      setUser(
-        await api.account.updateProfile({
-          displayName: displayName.trim() || null,
-          bio: bio.trim() || null,
-          links: links
-            .filter((l) => l.label.trim() || l.url.trim())
-            .map((l) => ({ label: l.label.trim(), url: l.url.trim() }))
-        })
-      );
-      toast.success('Profile saved.');
-    } catch (err) {
-      toast.error(errText(err));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const onAvatar = async (f: File | undefined) => {
-    if (!f) return;
-    if (f.size > 2 * 1024 * 1024) return void toast.error('Images must be 2 MB or smaller.');
-    setBusy('avatar');
-    try {
-      setUser(await api.account.uploadAvatar(f));
-      toast.success('Photo updated.');
-    } catch (err) {
-      toast.error(errText(err));
-    } finally {
-      setBusy(null);
-      if (file.current) file.current.value = '';
-    }
-  };
-
-  return (
-    <Card
-      title="Profile"
-      desc="How you appear on your channel, in chat and in search."
-      actions={
-        <Link href={`/channel/${user.username}`} className="sl-btn sl-btn-sm">
-          <ExternalLink size={14} /> View channel
-        </Link>
-      }
-    >
-      <form onSubmit={save} className="sl-set-form">
-        <div className="sl-set-avatar">
-          <Avatar name={user.username} size={84} src={user.avatarUrl} />
-          <div>
-            <b>Profile photo</b>
-            <p>
-              Pick one of ours, or upload a PNG, JPEG or WebP up to 2 MB. Square images look best.
-            </p>
-            <div className="sl-row" style={{ gap: 8 }}>
-              <input
-                ref={file}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                hidden
-                onChange={(e) => void onAvatar(e.target.files?.[0])}
-              />
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm"
-                onClick={() => file.current?.click()}
-                disabled={busy === 'avatar'}
-              >
-                <Camera size={14} /> {busy === 'avatar' ? 'Uploading…' : 'Upload photo'}
-              </button>
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm"
-                onClick={() => setGallery(true)}
-                disabled={busy === 'avatar'}
-              >
-                <Smile size={14} /> Choose an avatar
-              </button>
-              {user.avatarUrl && (
-                <button
-                  type="button"
-                  className="sl-btn sl-btn-sm sl-btn-quiet"
-                  onClick={async () => {
-                    try {
-                      setUser(await api.account.removeAvatar());
-                      toast.success('Photo removed.');
-                    } catch (err) {
-                      toast.error(errText(err));
-                    }
-                  }}
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <PresetPicker
-          open={gallery}
-          onOpenChange={setGallery}
-          title="Choose an avatar"
-          description="Pick a profile picture. You can switch or upload your own any time."
-          presets={AVATAR_PRESETS}
-          shape="avatar"
-          onPick={(file) => onAvatar(file)}
-        />
-
-        <label className="sl-field">
-          <span>Display name</span>
-          <input
-            className="sl-input"
-            value={displayName}
-            maxLength={50}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={user.username}
-          />
-          <small className="sl-field-note">
-            Shown instead of your username in most places. {displayName.length}/50
-          </small>
-        </label>
-        <label className="sl-field">
-          <span>Bio</span>
-          <textarea
-            className="sl-input"
-            rows={3}
-            maxLength={300}
-            value={bio}
-            onChange={(e) => setBio(e.target.value)}
-            placeholder="Tell viewers what your channel is about."
-          />
-          <small className="sl-field-note">{bio.length}/300</small>
-        </label>
-
-        <div className="sl-field">
-          <span>Links</span>
-          <small className="sl-field-note" style={{ marginTop: 0 }}>
-            Up to 5 links on your channel page: your website, socials or a Discord server.
-          </small>
-          <div className="sl-set-links">
-            {links.map((l, i) => (
-              <div key={i} className="sl-set-link">
-                <Link2 size={15} />
-                <input
-                  className="sl-input"
-                  value={l.label}
-                  maxLength={30}
-                  placeholder="Label (e.g. YouTube)"
-                  aria-label={`Link ${i + 1} label`}
-                  onChange={(e) =>
-                    setLinks(links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))
-                  }
-                />
-                <input
-                  className="sl-input"
-                  value={l.url}
-                  maxLength={300}
-                  placeholder="https://"
-                  aria-label={`Link ${i + 1} URL`}
-                  onChange={(e) =>
-                    setLinks(links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))
-                  }
-                />
-                <button
-                  type="button"
-                  className="sl-icon-btn"
-                  aria-label={`Remove link ${i + 1}`}
-                  onClick={() => setLinks(links.filter((_, j) => j !== i))}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            ))}
-            {links.length < 5 && (
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm sl-set-add"
-                onClick={() => setLinks([...links, { label: '', url: '' }])}
-              >
-                <Plus size={14} /> Add link
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="sl-set-save">
-          <span className="sl-muted">{dirty ? 'Unsaved changes' : ''}</span>
-          <button
-            type="submit"
-            className="sl-btn sl-btn-primary"
-            disabled={!dirty || busy === 'save'}
-          >
-            {busy === 'save' ? 'Saving…' : 'Save profile'}
-          </button>
-        </div>
-      </form>
-    </Card>
-  );
-}
-
-function UsernameCard() {
+function UsernameGroup() {
   const { user, setUser } = useSession();
   const [value, setValue] = useState('');
   const [editing, setEditing] = useState(false);
@@ -247,6 +21,7 @@ function UsernameCard() {
   const nextAllowed = changedAt ? new Date(changedAt.getTime() + COOLDOWN_DAYS * 86400_000) : null;
   const locked = !!nextAllowed && nextAllowed > new Date();
   const valid = /^[a-zA-Z0-9_]{3,30}$/.test(value);
+  const origin = typeof window !== 'undefined' ? window.location.host : 'streamline';
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -263,53 +38,61 @@ function UsernameCard() {
   };
 
   return (
-    <div className="sl-set-item">
-      <div className="sl-set-item-main">
-        <b>Username</b>
-        <p>
-          <code>@{user.username}</code> · streamline.app/channel/{user.username}
-        </p>
-        {locked && (
-          <small className="sl-field-note">
-            You can change it again on {nextAllowed!.toLocaleDateString()}.
-          </small>
-        )}
-      </div>
+    <Group
+      id="username"
+      title="Username"
+      desc={`Your public handle and channel link. You can change it once every ${COOLDOWN_DAYS} days.`}
+    >
       {!editing ? (
-        <button
-          type="button"
-          className="sl-btn sl-btn-sm"
-          disabled={locked}
-          onClick={() => (setValue(user.username), setEditing(true))}
-        >
-          Change
-        </button>
-      ) : null}
-      {editing && (
-        <form onSubmit={save} className="sl-set-inline">
-          <div className="sl-set-prefix">
-            <span>@</span>
-            <input
-              className="sl-input"
-              value={value}
-              maxLength={30}
-              autoFocus
-              onChange={(e) => setValue(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-              aria-label="New username"
-            />
-          </div>
-          <p className="sl-set-warn">
-            Your channel link changes, and if you stream with OBS the server path changes to{' '}
-            <code>live/{value || '…'}</code>. You can change your username once every{' '}
-            {COOLDOWN_DAYS} days.
+        <Box flush>
+          <Row
+            icon={<AtSign size={17} />}
+            title={`@${user.username}`}
+            desc={
+              locked
+                ? `You can change it again on ${nextAllowed!.toLocaleDateString()}.`
+                : `${origin}/channel/${user.username}`
+            }
+          >
+            <button
+              type="button"
+              className="sl-btn sl-btn-sm"
+              disabled={locked}
+              onClick={() => (setValue(user.username), setEditing(true))}
+            >
+              Change
+            </button>
+          </Row>
+        </Box>
+      ) : (
+        <form onSubmit={save} className="sl-sg-stack">
+          <Field
+            label="New username"
+            hint="3 to 30 letters, numbers or underscores."
+            error={value && !valid ? 'Use 3 to 30 letters, numbers or underscores.' : undefined}
+          >
+            <span className="sl-sf-affix">
+              <span>@</span>
+              <input
+                className="sl-input"
+                value={value}
+                maxLength={30}
+                autoFocus
+                onChange={(e) => setValue(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+              />
+            </span>
+          </Field>
+          <p className="sl-sg-note">
+            Your channel link changes to <code>/channel/{value || '…'}</code>. If you stream with
+            OBS, the server path changes to <code>live/{value || '…'}</code>.
           </p>
-          <div className="sl-row" style={{ gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" className="sl-btn sl-btn-sm" onClick={() => setEditing(false)}>
+          <div className="sl-sg-btns end">
+            <button type="button" className="sl-btn" onClick={() => setEditing(false)}>
               Cancel
             </button>
             <button
               type="submit"
-              className="sl-btn sl-btn-sm sl-btn-primary"
+              className="sl-btn sl-btn-primary"
               disabled={!valid || value === user.username || busy}
             >
               {busy ? 'Saving…' : 'Save username'}
@@ -317,11 +100,11 @@ function UsernameCard() {
           </div>
         </form>
       )}
-    </div>
+    </Group>
   );
 }
 
-function EmailCard() {
+function EmailGroup() {
   const { user } = useSession();
   const [editing, setEditing] = useState(false);
   const [email, setEmail] = useState('');
@@ -334,8 +117,7 @@ function EmailCard() {
     e.preventDefault();
     setBusy(true);
     try {
-      const m = await api.account.requestEmailChange(email.trim(), password);
-      setSent(m);
+      setSent(await api.account.requestEmailChange(email.trim(), password));
       setEditing(false);
       setPassword('');
     } catch (err) {
@@ -346,67 +128,75 @@ function EmailCard() {
   };
 
   return (
-    <div className="sl-set-item">
-      <div className="sl-set-item-main">
-        <b>Email</b>
-        <p>
-          {user.email}{' '}
-          {user.emailVerified ? (
-            <span className="sl-state sl-state-ok">Verified</span>
-          ) : (
-            <span className="sl-state sl-state-warn">Not verified</span>
-          )}
-        </p>
-        {sent && (
-          <small className="sl-field-note">
-            {sent} Open the link to finish; your email stays the same until then.
-          </small>
-        )}
-      </div>
-      {!editing && (
-        <button
-          type="button"
-          className="sl-btn sl-btn-sm"
-          onClick={() => (setEditing(true), setSent(null))}
-        >
-          Change
-        </button>
-      )}
-      {editing && (
-        <form onSubmit={save} className="sl-set-inline">
-          <label className="sl-field">
-            <span>New email</span>
-            <input
-              className="sl-input"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoFocus
-            />
-          </label>
-          <label className="sl-field">
-            <span>Current password</span>
-            <input
-              className="sl-input"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <p className="sl-set-warn">
+    <Group
+      id="email"
+      title="Email address"
+      desc="Used to sign in and for account and security emails. It is never shown publicly."
+    >
+      {!editing ? (
+        <Box flush>
+          <Row
+            icon={<Mail size={17} />}
+            title={
+              <>
+                {user.email}{' '}
+                {user.emailVerified ? (
+                  <Pill tone="ok">Verified</Pill>
+                ) : (
+                  <Pill tone="warn">Not verified</Pill>
+                )}
+              </>
+            }
+            desc={
+              sent
+                ? `${sent} Open the link to finish; your email stays the same until then.`
+                : 'Primary address'
+            }
+          >
+            <button
+              type="button"
+              className="sl-btn sl-btn-sm"
+              onClick={() => (setEditing(true), setSent(null))}
+            >
+              Change
+            </button>
+          </Row>
+        </Box>
+      ) : (
+        <form onSubmit={save} className="sl-sg-stack">
+          <div className="sl-sf-grid">
+            <Field label="New email">
+              <input
+                className="sl-input"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoFocus
+              />
+            </Field>
+            <Field label="Current password">
+              <input
+                className="sl-input"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+          </div>
+          <p className="sl-sg-note">
             We&apos;ll send a confirmation link to the new address and let your current address
             know.
           </p>
-          <div className="sl-row" style={{ gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" className="sl-btn sl-btn-sm" onClick={() => setEditing(false)}>
+          <div className="sl-sg-btns end">
+            <button type="button" className="sl-btn" onClick={() => setEditing(false)}>
               Cancel
             </button>
             <button
               type="submit"
-              className="sl-btn sl-btn-sm sl-btn-primary"
+              className="sl-btn sl-btn-primary"
               disabled={busy || !email || !password}
             >
               {busy ? 'Sending…' : 'Send confirmation'}
@@ -414,7 +204,106 @@ function EmailCard() {
           </div>
         </form>
       )}
-    </div>
+    </Group>
+  );
+}
+
+function DeleteGroup() {
+  const { user, setUser } = useSession();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!user) return null;
+  return (
+    <Group
+      id="delete"
+      danger
+      title="Delete account"
+      desc="Permanently deletes your account, channel, streams, replays, chat messages, follows and watch history. This can't be undone."
+    >
+      {!open ? (
+        <Box flush tone="danger">
+          <Row
+            icon={<Download size={17} />}
+            title="Want a copy first?"
+            desc="Download everything StreamLine stores about you before you go."
+          >
+            <a className="sl-btn sl-btn-sm" href={api.account.exportUrl()} download>
+              Download data
+            </a>
+          </Row>
+          <Row title="Delete my account" desc="You'll be asked to confirm with your password.">
+            <button
+              type="button"
+              className="sl-btn sl-btn-sm sl-btn-danger"
+              onClick={() => setOpen(true)}
+            >
+              Delete account…
+            </button>
+          </Row>
+        </Box>
+      ) : (
+        <form
+          className="sl-sg-stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              await api.account.deleteAccount(password);
+              setUser(null);
+              router.replace('/');
+            } catch (err) {
+              toast.error(errText(err));
+              setBusy(false);
+            }
+          }}
+        >
+          <div className="sl-sf-grid">
+            <Field
+              label={
+                <>
+                  Type <code>{user.username}</code> to confirm
+                </>
+              }
+            >
+              <input
+                className="sl-input"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="Password">
+              <input
+                className="sl-input"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+          </div>
+          <div className="sl-sg-btns end">
+            <button
+              type="button"
+              className="sl-btn"
+              onClick={() => (setOpen(false), setPassword(''), setTyped(''))}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="sl-btn sl-btn-danger-solid"
+              disabled={busy || typed !== user.username || !password}
+            >
+              {busy ? 'Deleting…' : 'Delete forever'}
+            </button>
+          </div>
+        </form>
+      )}
+    </Group>
   );
 }
 
@@ -424,25 +313,30 @@ export function AccountSection() {
   return (
     <>
       {!user.emailVerified && <VerifyBanner email={user.email} />}
-      <ProfileCard />
-      <Card title="Account" desc="Sign-in details and your public handle.">
-        <div className="sl-set-list">
-          <UsernameCard />
-          <EmailCard />
-          <div className="sl-set-item">
-            <div className="sl-set-item-main">
-              <b>Member since</b>
-              <p>
-                {new Date(user.createdAt).toLocaleDateString(undefined, {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric'
-                })}
-              </p>
-            </div>
-          </div>
-        </div>
-      </Card>
+      <UsernameGroup />
+      <EmailGroup />
+      <Group id="about" title="About your account" desc="Details support may ask you for.">
+        <Box flush>
+          <Row
+            icon={<CalendarDays size={17} />}
+            title="Member since"
+            desc={fmtDate(user.createdAt, 'long')}
+          />
+          <Row icon={<Fingerprint size={17} />} title="Account ID" desc={<code>{user.id}</code>}>
+            <button
+              type="button"
+              className="sl-btn sl-btn-sm"
+              onClick={() => {
+                void navigator.clipboard?.writeText(user.id);
+                toast.success('Account ID copied.');
+              }}
+            >
+              <Copy size={14} /> Copy
+            </button>
+          </Row>
+        </Box>
+      </Group>
+      <DeleteGroup />
     </>
   );
 }
