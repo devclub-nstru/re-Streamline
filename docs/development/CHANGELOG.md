@@ -14,6 +14,58 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — Meeting accessories and Music (free music everyone hears, from Audius)
+
+- **Type:** Feature (web)
+- **Status:** Implemented and tested in two browsers against the running dev stack and the live Audius API. Branch `feat/meetings`, not committed.
+- **Decision:** [ADR-0015](../decisions/0015-meeting-accessories-music.md):
+  - Music comes from the free Audius catalog through its public API: no sign-in, no keys, no configuration.
+  - Each browser streams the song itself, kept in sync by the DJ's state on the LiveKit data topic `music`.
+  - No API or database changes.
+  - A Spotify version was built first in this task and replaced before release. It needed a sign-in and Premium per listener, plus a Spotify app per deployment. The Spotify files and config changes were removed.
+- **Changes made in this task:**
+  - `apps/web/src/lib/music.ts` (new, pure logic):
+    - The shared state and requests: add, vote, remove, play now, play/pause, next, seek, who controls, stop.
+    - Permissions; a vote-ordered queue capped at 30; moving to the next song; the position worked out from the DJ's clock.
+    - `acceptState` (spoof protection).
+    - `parseMusicMessage`: tracks carry only id, title, artist and length; the id must match `^[A-Za-z0-9]{1,16}$`.
+  - `apps/web/src/lib/audius.ts` (new):
+    - Mood tabs (Trending, Lo-fi, Chill, Electronic, House, Hip-hop, Jazz, Ambient) from Audius trending, and search.
+    - Only streamable, non-paywalled tracks of 30 s to 10 min.
+    - Track lookup for artwork and the Audius link.
+    - `streamUrl(id)`, built from the id only.
+  - `apps/web/src/components/meet/useMeetingMusic.ts` (new):
+    - Data channel messaging. It sends only once the call is connected, because an early send left LiveKit's sender stuck on a closed connection.
+    - The DJ's heartbeat and moving to the next song.
+    - An `<audio>` player per browser, re-seeked when more than 0.8 s off.
+    - "Play music for me" (on by default), per-person volume, and lowering the music while others talk.
+    - A "Tap to hear" fallback when the browser blocks autoplay.
+  - `apps/web/src/components/meet/Music.tsx` (new):
+    - Accessories menu: 9 dots; Music, plus five "soon" tiles.
+    - Header now-playing chip, which turns into "Tap to hear the music" when autoplay is blocked.
+    - Music panel: now playing with controls, listeners, up next with votes, add songs (search plus mood tabs), my settings, who controls, stop, and the Audius credit.
+    - Artwork is looked up per browser and falls back to an icon on error.
+  - `apps/web/src/components/meet/Call.tsx`: `music` panel, accessories button, chip, a DJ badge on the DJ's tile, and a toast "<name> started music".
+  - `apps/web/src/styles/app.css`: accessories and music styles using the app's theme colours.
+  - Docs: ADR-0015 (new), `docs/product/FEATURES.md`.
+  - Tests: `apps/web/tests/music.test.ts` (new).
+- **Validation:**
+  - `apps/web`: typecheck and lint pass; `pnpm test` passes 37 tests (15 new music tests).
+  - **Two-browser test** against the LAN dev stack and live Audius:
+    - Trending (20) and Lo-fi lists loaded.
+    - The host added three songs. Both browsers played the first song, 0.1–0.35 s apart.
+    - The guest's chip showed "2 listening".
+    - When the guest turned music off, only their own player paused, and the host saw "1 of 2 listening".
+    - Next went to the queued song, and Pause paused it.
+  - Screenshots checked: accessories, browse, host playing (dark), guest panel and toast (light).
+  - Test accounts deleted. A later rerun hit the signup rate limit, so it signed in with the earlier test accounts before they were deleted.
+- **Known limitations:**
+  - The catalog is independent artists (electronic, lo-fi, hip-hop and so on), not chart music.
+  - Depends on Audius being up: some of its image servers returned 502 during testing (artwork falls back to an icon).
+  - Each listener's IP address is visible to Audius.
+  - Not tested: the lowering of music while people talk (needs real speech), phones, Safari and Firefox.
+  - If the DJ leaves, nobody moves on to the next song until someone takes over.
+
 ### 2026-12-23 — Meeting lobby: setup check, host controls before joining, rename
 
 - **Type:** Feature / UI (web), API change

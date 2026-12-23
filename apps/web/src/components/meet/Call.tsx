@@ -1,6 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent
+} from 'react';
 import {
   RoomAudioRenderer,
   StartAudio,
@@ -33,6 +42,7 @@ import {
   MicOff,
   MonitorUp,
   MonitorX,
+  Music2,
   PhoneOff,
   Pin,
   PinOff,
@@ -53,6 +63,11 @@ import { gridColumns, meetingLink } from '@/lib/meetings';
 import { Avatar } from '@/components/app/ui';
 import { Logo } from '@/components/Logo';
 import { ShareDialog } from './MeetingDialogs';
+import { AccessoriesMenu, MusicPanel, NowPlayingChip } from './Music';
+import { useMeetingMusic } from './useMeetingMusic';
+
+/** Who is listening to the call's music, for the badge on each tile. */
+const MusicBadges = createContext<(identity: string) => string | null>(() => null);
 import {
   Menu,
   MenuItem,
@@ -173,6 +188,7 @@ function Tile({
   const videoMuted = useIsMuted(trackRef);
   const showVideo = isTrackReference(trackRef) && !videoMuted;
   const name = nameOf(p);
+  const musicBadge = useContext(MusicBadges)(p.identity);
   const isMe = p.isLocal;
 
   return (
@@ -195,6 +211,11 @@ function Tile({
         {meta.host && !screen && <Crown size={12} className="host" aria-label="Host" />}
         {screen ? `${isMe ? 'You are' : `${name} is`} presenting` : isMe ? `${name} (you)` : name}
       </span>
+      {musicBadge && !screen && (
+        <span className="sl-meet-tile-music">
+          <Music2 size={11} /> {musicBadge}
+        </span>
+      )}
       <div className="sl-meet-tile-tools">
         <Tip label={pinned ? 'Unpin' : 'Pin to the main view'}>
           <button
@@ -804,7 +825,8 @@ function Controls({
 
 /* ---------------- the call ---------------- */
 
-type Panel = 'people' | 'chat' | null;
+type Panel = 'people' | 'chat' | 'music' | null;
+const PANEL_TITLE = { people: 'People', chat: 'Chat', music: 'Music' } as const;
 
 /**
  * Inside <LiveKitRoom>: everything people see during the call. Media and chat go through
@@ -828,6 +850,33 @@ export function CallView({
   const participants = useParticipants();
   const [panel, setPanel] = useState<Panel>(null);
   const { items: reactions, react } = useReactions();
+  const music = useMeetingMusic();
+  const musicBadge = useCallback(
+    (identity: string) => {
+      if (!music.state.track) return null;
+      return identity === music.state.dj ? 'DJ' : null;
+    },
+    [music.state.track, music.state.dj]
+  );
+  // Tell people when someone starts music.
+  const hadTrack = useRef(false);
+  useEffect(() => {
+    const on = !!music.state.track;
+    if (on && !hadTrack.current && music.state.dj && music.state.dj !== music.me) {
+      const dj = participants.find((p) => p.identity === music.state.dj);
+      toast(`${dj ? nameOf(dj) : 'Someone'} started music`, {
+        description: music.state.track?.name,
+        action: {
+          label: 'Open',
+          onClick: () => {
+            music.unblock();
+            setPanel('music');
+          }
+        }
+      });
+    }
+    hadTrack.current = on;
+  }, [music.state.track, music.state.dj, music.me, participants]);
   const { localParticipant } = useLocalParticipant();
 
   // Chat: count messages from others that arrived while the chat was closed.
@@ -931,132 +980,138 @@ export function CallView({
   };
 
   return (
-    <div className={`sl-meet-call ${panel ? 'with-panel' : ''}`}>
-      <header className="sl-meet-top">
-        <div className="sl-meet-top-left">
-          <span className="sl-meet-top-logo" aria-hidden="true">
-            <Logo variant="icon" size={26} />
-          </span>
-          <div className="sl-meet-top-title">
-            <b>{meeting.title}</b>
-            <span>
-              <i className="sl-meet-rec-dot" aria-hidden="true" />
-              {elapsed}
-              <span aria-hidden="true">·</span>
-              <Users size={12} /> {participants.length}
-              {meeting.locked && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <Lock size={12} /> Locked
-                </>
-              )}
+    <MusicBadges.Provider value={musicBadge}>
+      <div className={`sl-meet-call ${panel ? 'with-panel' : ''}`}>
+        <header className="sl-meet-top">
+          <div className="sl-meet-top-left">
+            <span className="sl-meet-top-logo" aria-hidden="true">
+              <Logo variant="icon" size={26} />
             </span>
+            <div className="sl-meet-top-title">
+              <b>{meeting.title}</b>
+              <span>
+                <i className="sl-meet-rec-dot" aria-hidden="true" />
+                {elapsed}
+                <span aria-hidden="true">·</span>
+                <Users size={12} /> {participants.length}
+                {meeting.locked && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <Lock size={12} /> Locked
+                  </>
+                )}
+              </span>
+            </div>
           </div>
-        </div>
-        <div className="sl-meet-top-right">
-          <span className="sl-meet-private" title="Nothing is recorded">
-            <ShieldCheck size={14} /> Private · not recorded
-          </span>
-          <button
-            type="button"
-            className="sl-meet-code"
-            onClick={copy}
-            aria-label="Copy invite link"
-          >
-            <code>{meeting.code}</code>
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            className="sl-btn sl-btn-sm sl-btn-primary"
-            onClick={() => setSharing(true)}
-          >
-            <Share2 size={14} /> Invite
-          </button>
-        </div>
-      </header>
-
-      {state === ConnectionState.Reconnecting && (
-        <div className="sl-meet-banner" role="status">
-          Connection lost. Reconnecting…
-        </div>
-      )}
-
-      <div className="sl-meet-main">
-        <Stage meeting={meeting} isHost={isHost} />
-        {participants.length === 1 && !panel && (
-          <div className="sl-meet-alone">
-            <span className="sl-meet-alone-ic">
-              <Users size={18} />
+          <NowPlayingChip music={music} onOpen={() => setPanel('music')} />
+          <div className="sl-meet-top-right">
+            <span className="sl-meet-private" title="Nothing is recorded">
+              <ShieldCheck size={14} /> Private · not recorded
             </span>
-            <span className="sl-meet-alone-text">
-              <b>You are the only one here</b>
-              <span>Send the link so others can join.</span>
-            </span>
-            <button type="button" className="sl-btn sl-btn-sm" onClick={copy}>
-              <Copy size={14} /> Copy link
+            <button
+              type="button"
+              className="sl-meet-code"
+              onClick={copy}
+              aria-label="Copy invite link"
+            >
+              <code>{meeting.code}</code>
+              <Copy size={14} />
             </button>
             <button
               type="button"
               className="sl-btn sl-btn-sm sl-btn-primary"
               onClick={() => setSharing(true)}
             >
-              <Share2 size={14} /> Share
+              <Share2 size={14} /> Invite
             </button>
+            <AccessoriesMenu onMusic={() => setPanel('music')} musicOn={!!music.state.track} />
+          </div>
+        </header>
+
+        {state === ConnectionState.Reconnecting && (
+          <div className="sl-meet-banner" role="status">
+            Connection lost. Reconnecting…
           </div>
         )}
-        {panel && (
-          <aside className="sl-meet-panel" aria-label={panel === 'chat' ? 'Chat' : 'People'}>
-            <div className="sl-meet-panel-head">
-              <b>{panel === 'chat' ? 'Chat' : 'People'}</b>
+
+        <div className="sl-meet-main">
+          <Stage meeting={meeting} isHost={isHost} />
+          {participants.length === 1 && !panel && (
+            <div className="sl-meet-alone">
+              <span className="sl-meet-alone-ic">
+                <Users size={18} />
+              </span>
+              <span className="sl-meet-alone-text">
+                <b>You are the only one here</b>
+                <span>Send the link so others can join.</span>
+              </span>
+              <button type="button" className="sl-btn sl-btn-sm" onClick={copy}>
+                <Copy size={14} /> Copy link
+              </button>
               <button
                 type="button"
-                className="sl-icon-btn"
-                onClick={() => setPanel(null)}
-                aria-label="Close panel"
+                className="sl-btn sl-btn-sm sl-btn-primary"
+                onClick={() => setSharing(true)}
               >
-                <X size={18} />
+                <Share2 size={14} /> Share
               </button>
             </div>
-            {panel === 'chat' ? (
-              <ChatPanel chat={chat} />
-            ) : (
-              <PeoplePanel
-                meeting={meeting}
-                isHost={isHost}
-                requests={requests}
-                onMeeting={setMeeting}
-              />
-            )}
-          </aside>
-        )}
-        <div className="sl-meet-reactions" aria-live="polite">
-          {reactions.map((r) => (
-            <span key={r.id} className="sl-meet-reaction" style={{ left: `${r.left}%` }}>
-              <i>{r.emoji}</i>
-              <small>{r.name}</small>
-            </span>
-          ))}
+          )}
+          {panel && (
+            <aside className="sl-meet-panel" aria-label={PANEL_TITLE[panel]}>
+              <div className="sl-meet-panel-head">
+                <b>{PANEL_TITLE[panel]}</b>
+                <button
+                  type="button"
+                  className="sl-icon-btn"
+                  onClick={() => setPanel(null)}
+                  aria-label="Close panel"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              {panel === 'music' ? (
+                <MusicPanel music={music} participants={participants} isHost={isHost} />
+              ) : panel === 'chat' ? (
+                <ChatPanel chat={chat} />
+              ) : (
+                <PeoplePanel
+                  meeting={meeting}
+                  isHost={isHost}
+                  requests={requests}
+                  onMeeting={setMeeting}
+                />
+              )}
+            </aside>
+          )}
+          <div className="sl-meet-reactions" aria-live="polite">
+            {reactions.map((r) => (
+              <span key={r.id} className="sl-meet-reaction" style={{ left: `${r.left}%` }}>
+                <i>{r.emoji}</i>
+                <small>{r.name}</small>
+              </span>
+            ))}
+          </div>
         </div>
-      </div>
 
-      <Controls
-        meeting={meeting}
-        isHost={isHost}
-        panel={panel}
-        setPanel={setPanel}
-        unread={Math.max(0, fromOthers - seen)}
-        waiting={isHost ? requests.length : 0}
-        onReact={react}
-        onLeave={leave}
-        onEndForAll={endForAll}
-      />
-      <RoomAudioRenderer />
-      <StartAudio label="Click to turn on sound" className="sl-meet-start-audio" />
-      <ShareDialog
-        meeting={sharing ? meeting : null}
-        onOpenChange={(v) => !v && setSharing(false)}
-      />
-    </div>
+        <Controls
+          meeting={meeting}
+          isHost={isHost}
+          panel={panel}
+          setPanel={setPanel}
+          unread={Math.max(0, fromOthers - seen)}
+          waiting={isHost ? requests.length : 0}
+          onReact={react}
+          onLeave={leave}
+          onEndForAll={endForAll}
+        />
+        <RoomAudioRenderer />
+        <StartAudio label="Click to turn on sound" className="sl-meet-start-audio" />
+        <ShareDialog
+          meeting={sharing ? meeting : null}
+          onOpenChange={(v) => !v && setSharing(false)}
+        />
+      </div>
+    </MusicBadges.Provider>
   );
 }
