@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Clapperboard,
   Compass,
+  Eye,
   Heart,
   Home,
   Play,
@@ -34,6 +35,7 @@ import {
 
 const GROUPS: NavGroup[] = [
   {
+    label: 'Watch',
     items: [
       { href: '/', label: 'Home', icon: <Home size={21} />, exact: true, match: /^\/watch\// },
       { href: '/browse', label: 'Explore', icon: <Compass size={21} /> },
@@ -205,7 +207,7 @@ function CreatorStudioNav() {
     <nav className="sl-nav-group" aria-label="Create">
       <Link href="/studio" className="sl-nav-item sl-nav-special">
         <Clapperboard size={21} />
-        Creator Studio
+        <span className="sl-nav-text">Creator Studio</span>
         <span className="sl-tag-accent">Create</span>
       </Link>
     </nav>
@@ -254,7 +256,7 @@ function SidebarReplays() {
             className={`sl-nav-item ${pathname.startsWith('/settings') ? 'on' : ''}`}
           >
             <Settings size={21} />
-            Settings
+            <span className="sl-nav-text">Settings</span>
           </Link>
           <ProfileCard />
         </div>
@@ -286,6 +288,12 @@ export function ViewerShell({ children }: { children: ReactNode }) {
   return (
     <ShellFrame
       home="/"
+      badge={
+        <>
+          <Eye size={13} /> Viewer
+        </>
+      }
+      badgeTone="viewer"
       groups={GROUPS}
       sidebarExtra={
         <>

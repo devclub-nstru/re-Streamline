@@ -11,13 +11,15 @@ import {
   LogIn,
   LogOut,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings2,
   Shield,
   Sun,
   UserRound,
   Video
 } from 'lucide-react';
-import { Logo } from '@/components/Logo';
+import { StreamlineSymbol } from '@/components/Logo';
 import { Avatar } from '@/components/app/ui';
 import { Menu, MenuItem, MenuLabel, MenuSeparator, Tip } from '@/components/app/primitives';
 import { useSession } from '@/lib/session';
@@ -128,17 +130,20 @@ export function UserMenu() {
 
 export function GoLiveButton({ label = 'Go live' }: { label?: string }) {
   return (
-    <Link href="/studio/streams" className="sl-btn sl-btn-primary">
+    <Link href="/studio/streams" className="sl-btn sl-btn-live">
       <Video size={16} />
       <span className="sl-hide-sm">{label}</span>
     </Link>
   );
 }
 
+const COLLAPSE_KEY = 'sl-side-collapsed';
+
 /** Generic sidebar + main layout used by all three areas. */
 export function ShellFrame({
   home,
   badge,
+  badgeTone = 'viewer',
   groups,
   sidebarExtra,
   sidebarFooter,
@@ -147,7 +152,9 @@ export function ShellFrame({
   children
 }: {
   home: string;
+  /** Small outlined badge next to the wordmark naming the area (Viewer, Creator, Admin). */
   badge?: ReactNode;
+  badgeTone?: 'viewer' | 'creator' | 'admin';
   groups: NavGroup[];
   sidebarExtra?: ReactNode;
   sidebarFooter?: ReactNode;
@@ -158,17 +165,39 @@ export function ShellFrame({
   const pathname = usePathname() ?? '';
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
+  // Icon-only sidebar on wide screens; the choice is remembered on this device.
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => setCollapsed(window.localStorage.getItem(COLLAPSE_KEY) === '1'), []);
+  const toggleCollapsed = () =>
+    setCollapsed((v) => {
+      window.localStorage.setItem(COLLAPSE_KEY, v ? '0' : '1');
+      return !v;
+    });
   const active = (it: NavItem) =>
     (it.match?.test(pathname) ?? false) ||
     (it.exact ? pathname === it.href : pathname === it.href || pathname.startsWith(`${it.href}/`));
 
   return (
-    <div className={`sl-shell ${menuOpen ? 'menu-open' : ''}`}>
+    <div className={`sl-shell ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'side-collapsed' : ''}`}>
       <aside className="sl-side" aria-label="Main navigation">
-        <Link href={home} className="sl-brand" aria-label="StreamLine home">
-          <Logo variant="full" size={26} />
-          {badge && <span className="sl-area-badge">{badge}</span>}
-        </Link>
+        <div className="sl-brand-row">
+          <Link href={home} className="sl-brand" aria-label="StreamLine home">
+            <StreamlineSymbol size={22} />
+            <span className="sl-wordmark">streamline</span>
+          </Link>
+          {badge && <span className={`sl-area-tag ${badgeTone}`}>{badge}</span>}
+          <Tip label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+            <button
+              type="button"
+              className="sl-icon-btn sl-collapse-btn"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+            >
+              {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
+          </Tip>
+        </div>
         {groups.map((g, i) => (
           <nav className="sl-nav-group" key={g.label ?? i} aria-label={g.label}>
             {g.label && <div className="sl-nav-label">{g.label}</div>}
@@ -178,9 +207,10 @@ export function ShellFrame({
                 href={it.href}
                 className={`sl-nav-item ${active(it) ? 'on' : ''}`}
                 aria-current={active(it) ? 'page' : undefined}
+                title={collapsed ? it.label : undefined}
               >
                 {it.icon}
-                {it.label}
+                <span className="sl-nav-text">{it.label}</span>
                 {!!it.badge && <span className="sl-count">{it.badge > 99 ? '99+' : it.badge}</span>}
               </Link>
             ))}

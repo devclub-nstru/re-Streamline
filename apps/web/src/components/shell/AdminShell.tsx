@@ -14,6 +14,7 @@ import {
   ScrollText,
   Search,
   Settings2,
+  Shield,
   ShieldCheck,
   Tags,
   Users,
@@ -172,22 +173,25 @@ export function AdminShell({ children }: { children: ReactNode }) {
       badge={
         superAdmin ? (
           <span className="sl-area-badge-in" title="Super admin">
-            <Crown size={11} /> Admin
+            <Crown size={13} /> Admin
           </span>
         ) : (
-          'Admin'
+          <>
+            <Shield size={13} /> Admin
+          </>
         )
       }
+      badgeTone="admin"
       groups={groups}
       sidebarFooter={
         <div className="sl-side-account">
           <Link href="/studio" className="sl-nav-item">
             <Clapperboard size={20} />
-            Creator Studio
+            <span className="sl-nav-text">Creator Studio</span>
           </Link>
           <Link href="/" className="sl-nav-item">
             <ArrowLeft size={20} />
-            Back to StreamLine
+            <span className="sl-nav-text">Back to StreamLine</span>
           </Link>
           <ProfileCard />
         </div>

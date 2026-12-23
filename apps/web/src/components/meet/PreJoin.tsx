@@ -1,32 +1,44 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowLeft,
+  AudioLines,
   Check,
   Copy,
   DoorOpen,
+  FlipHorizontal2,
+  Gauge,
   Keyboard,
+  Link2,
   Lock,
   Mic,
   MicOff,
   MonitorUp,
   Pencil,
+  Play,
   RefreshCw,
+  Settings2,
   Share2,
   ShieldCheck,
+  SlidersHorizontal,
+  Sun,
   UserCheck,
   Users,
   Video,
   VideoOff,
   Volume2,
+  Wifi,
+  WifiOff,
   X
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { MeetingDTO, SafeUser } from '@streamline/types';
 import type { UpdateMeetingInput } from '@streamline/validation';
-import { api, ApiError } from '@/lib/api';
-import { meetingLink } from '@/lib/meetings';
+import { api, ApiError, API_URL } from '@/lib/api';
+import { meetingLink, timeAgo } from '@/lib/meetings';
 import { Avatar } from '@/components/app/ui';
 import { Modal, Tip, useConfirm } from '@/components/app/primitives';
 import { copyText, ShareDialog } from './MeetingDialogs';
@@ -40,6 +52,14 @@ export interface MediaChoices {
   audioDeviceId?: string;
   videoDeviceId?: string;
   audioOutputDeviceId?: string;
+  /** Sound processing; all on unless turned off in the lobby. */
+  noiseSuppression?: boolean;
+  echoCancellation?: boolean;
+  autoGainControl?: boolean;
+  /** 'sd' sends 360p to save data; default 720p. */
+  quality?: 'hd' | 'sd';
+  /** Mirror your own picture (only you see this). Default on. */
+  mirror?: boolean;
 }
 
 const KEY = 'sl-meet-choices';
@@ -61,6 +81,17 @@ export const saveChoices = (c: MediaChoices) => {
     /* private mode */
   }
 };
+
+/** getUserMedia / LiveKit audio processing flags from the lobby choices. */
+export const audioProcessing = (c: MediaChoices) => ({
+  noiseSuppression: c.noiseSuppression !== false,
+  echoCancellation: c.echoCancellation !== false,
+  autoGainControl: c.autoGainControl !== false
+});
+
+/** Camera capture size from the lobby choices. */
+export const captureResolution = (c: MediaChoices) =>
+  c.quality === 'sd' ? { width: 640, height: 360 } : { width: 1280, height: 720 };
 
 function useDevices(kind: MediaDeviceKind, refresh: number) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -91,12 +122,19 @@ const STATE_TEXT: Record<DeviceState, string> = {
 };
 
 function DeviceStatus({ state }: { state: DeviceState }) {
-  return <span className={`sl-meet-dstate ${state}`}>{STATE_TEXT[state]}</span>;
+  return (
+    <span className={`sl-lobby-state ${state}`}>
+      <i />
+      {STATE_TEXT[state]}
+    </span>
+  );
 }
 
 /** Can this browser send audio to a chosen speaker? (Chrome/Edge yes, Safari/Firefox partly.) */
 const canPickSpeaker = () =>
   typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+
+type SinkAudio = HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
 
 /** A short two-note chime on the chosen speaker. */
 async function playTestSound(deviceId?: string) {
@@ -104,10 +142,9 @@ async function playTestSound(deviceId?: string) {
   const dest = ctx.createMediaStreamDestination();
   const gain = ctx.createGain();
   gain.connect(dest);
-  const audio = new Audio();
+  const audio = new Audio() as SinkAudio;
   audio.srcObject = dest.stream;
-  const sink = audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
-  if (deviceId && sink.setSinkId) await sink.setSinkId(deviceId);
+  if (deviceId && audio.setSinkId) await audio.setSinkId(deviceId);
   await audio.play();
   const t = ctx.currentTime;
   [
@@ -130,13 +167,61 @@ async function playTestSound(deviceId?: string) {
   }, 800);
 }
 
-function Setting({
+type ConnState = 'checking' | 'good' | 'fair' | 'poor' | 'offline';
+
+const CONN_TEXT: Record<ConnState, { title: string; hint: string }> = {
+  checking: { title: 'Checking…', hint: 'Measuring how fast the server answers' },
+  good: { title: 'Good connection', hint: 'Video and sound should be smooth' },
+  fair: { title: 'Fair connection', hint: 'If video stutters, switch to standard quality' },
+  poor: {
+    title: 'Slow connection',
+    hint: 'Standard quality or camera off will help'
+  },
+  offline: { title: 'Cannot reach the server', hint: 'Check your internet connection' }
+};
+
+/** Round-trip time to the API: the median of four small requests. */
+function useConnectionCheck() {
+  const [run, setRun] = useState(0);
+  const [result, setResult] = useState<{ state: ConnState; rtt?: number }>({
+    state: 'checking'
+  });
+  useEffect(() => {
+    let alive = true;
+    setResult({ state: 'checking' });
+    void (async () => {
+      const times: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const t = performance.now();
+        try {
+          await fetch(`${API_URL}/health`, { cache: 'no-store' });
+          times.push(performance.now() - t);
+        } catch {
+          /* counted as missing */
+        }
+      }
+      if (!alive) return;
+      if (times.length === 0) return setResult({ state: 'offline' });
+      times.sort((a, b) => a - b);
+      const rtt = Math.round(times[Math.floor(times.length / 2)]);
+      setResult({ state: rtt < 150 ? 'good' : rtt < 400 ? 'fair' : 'poor', rtt });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [run]);
+  return { ...result, recheck: () => setRun((r) => r + 1) };
+}
+
+function SwitchRow({
+  icon,
   label,
   hint,
   checked,
   disabled,
   onChange
 }: {
+  icon?: ReactNode;
   label: string;
   hint: string;
   checked: boolean;
@@ -144,8 +229,9 @@ function Setting({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="sl-meet-setting">
-      <span>
+    <label className="sl-lobby-switch">
+      {icon && <span className="sl-lobby-switch-ic">{icon}</span>}
+      <span className="sl-lobby-switch-text">
         <b>{label}</b>
         <small>{hint}</small>
       </span>
@@ -251,15 +337,14 @@ function Requests({ code }: { code: string }) {
     void refresh();
   };
   return (
-    <section className="sl-meet-asking" aria-label="Asking to join">
-      <div className="sl-meet-asking-head">
-        <b>
-          <span className="sl-meet-asking-dot" /> {requests.length} asking to join
-        </b>
+    <section className="sl-sec sl-lobby-asking" aria-labelledby="lobby-asking">
+      <h2 className="sl-sec-head" id="lobby-asking">
+        <span className="sl-lobby-asking-dot" /> Asking to join
+        <span className="sl-sec-count">{requests.length}</span>
         {requests.length > 1 && (
           <button
             type="button"
-            className="sl-linkish"
+            className="sl-btn sl-btn-sm sl-lobby-admit-all"
             onClick={async () => {
               try {
                 await api.meetings.admitAll(code);
@@ -272,38 +357,40 @@ function Requests({ code }: { code: string }) {
             Admit all
           </button>
         )}
+      </h2>
+      <div className="sl-sec-card">
+        {requests.map((r) => (
+          <div key={r.user.id} className="sl-rowlist-item">
+            <Avatar name={r.user.username} src={r.user.avatarUrl} size={32} />
+            <span className="sl-rowlist-body">
+              <b>{r.user.displayName || r.user.username}</b>
+              <small>@{r.user.username}</small>
+            </span>
+            <button
+              type="button"
+              className="sl-btn sl-btn-sm"
+              onClick={() => void answer(r.user.id, false)}
+            >
+              Deny
+            </button>
+            <button
+              type="button"
+              className="sl-btn sl-btn-sm sl-btn-primary"
+              onClick={() => void answer(r.user.id, true)}
+            >
+              Admit
+            </button>
+          </div>
+        ))}
       </div>
-      {requests.map((r) => (
-        <div key={r.user.id} className="sl-meet-asking-row">
-          <Avatar name={r.user.username} src={r.user.avatarUrl} size={30} />
-          <span className="sl-meet-asking-name">
-            <b>{r.user.displayName || r.user.username}</b>
-            <small>@{r.user.username}</small>
-          </span>
-          <button
-            type="button"
-            className="sl-btn sl-btn-sm sl-btn-quiet"
-            onClick={() => void answer(r.user.id, false)}
-          >
-            Deny
-          </button>
-          <button
-            type="button"
-            className="sl-btn sl-btn-sm sl-btn-primary"
-            onClick={() => void answer(r.user.id, true)}
-          >
-            Admit
-          </button>
-        </div>
-      ))}
     </section>
   );
 }
 
 /**
- * The "green room" before joining: camera, microphone and speaker check, who is in the call,
- * and, for the host, the meeting's settings, requests and invite link.
- * The preview tracks are stopped before the call publishes its own.
+ * The "green room" before joining: camera, microphone, speaker and connection check, sound
+ * and video options, who is in the call, and, for the host, requests, the invite link and the
+ * meeting's settings. The preview tracks are stopped before the call publishes its own.
  */
 export function PreJoin({
   meeting,
@@ -322,6 +409,7 @@ export function PreJoin({
   const qc = useQueryClient();
   const confirm = useConfirm();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
   const [live, setLive] = useState({ audio: false, video: false });
@@ -333,11 +421,19 @@ export function PreJoin({
   const speakers = useDevices('audiooutput', granted);
   const [speakerOk, setSpeakerOk] = useState(false);
   useEffect(() => setSpeakerOk(canPickSpeaker()), []);
+  const conn = useConnectionCheck();
 
   const [sharing, setSharing] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'link' | 'invite' | null>(null);
   const [saving, setSaving] = useState<keyof UpdateMeetingInput | null>(null);
+  const [micTest, setMicTest] = useState<'idle' | 'recording' | 'playing'>('idle');
+  const [light, setLight] = useState<'ok' | 'dark' | null>(null);
+
+  const processing = audioProcessing(choices);
+  const size = captureResolution(choices);
+  const hd = choices.quality !== 'sd';
+  const mirror = choices.mirror !== false;
 
   useEffect(() => {
     if (!choices.audio && !choices.video) return;
@@ -349,14 +445,14 @@ export function PreJoin({
     navigator.mediaDevices
       .getUserMedia({
         audio: choices.audio
-          ? choices.audioDeviceId
-            ? { deviceId: { exact: choices.audioDeviceId } }
-            : true
+          ? {
+              ...processing,
+              ...(choices.audioDeviceId ? { deviceId: { exact: choices.audioDeviceId } } : {})
+            }
           : false,
         video: choices.video
           ? {
-              width: 1280,
-              height: 720,
+              ...size,
               ...(choices.videoDeviceId ? { deviceId: { exact: choices.videoDeviceId } } : {})
             }
           : false
@@ -367,6 +463,7 @@ export function PreJoin({
           return;
         }
         stream = s;
+        streamRef.current = s;
         setError(null);
         setGranted((g) => g + 1);
         setLive({ audio: s.getAudioTracks().length > 0, video: s.getVideoTracks().length > 0 });
@@ -403,9 +500,44 @@ export function PreJoin({
       cancelAnimationFrame(raf);
       ctx?.close().catch(() => undefined);
       stream?.getTracks().forEach((t) => t.stop());
+      if (streamRef.current === stream) streamRef.current = null;
       setLevel(0);
     };
-  }, [choices.audio, choices.video, choices.audioDeviceId, choices.videoDeviceId, retry]);
+    // processing and size are derived from the choices listed here.
+  }, [
+    choices.audio,
+    choices.video,
+    choices.audioDeviceId,
+    choices.videoDeviceId,
+    choices.quality,
+    choices.noiseSuppression,
+    choices.echoCancellation,
+    choices.autoGainControl,
+    retry
+  ]);
+
+  // Lighting check: the average brightness of a tiny copy of the preview.
+  useEffect(() => {
+    if (!live.video || !choices.video) {
+      setLight(null);
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 18;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    const t = setInterval(() => {
+      const v = videoRef.current;
+      if (!g || !v || v.readyState < 2) return;
+      g.drawImage(v, 0, 0, 32, 18);
+      const d = g.getImageData(0, 0, 32, 18).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4)
+        sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      setLight(sum / (d.length / 4) < 55 ? 'dark' : 'ok');
+    }, 1500);
+    return () => clearInterval(t);
+  }, [live.video, choices.video]);
 
   const set = (patch: Partial<MediaChoices>) => onChoices({ ...choices, ...patch });
 
@@ -424,6 +556,36 @@ export function PreJoin({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onChoices]);
+
+  /** Record four seconds from the microphone and play it back on the chosen speaker. */
+  const testMic = () => {
+    const track = streamRef.current?.getAudioTracks()[0];
+    if (!track || typeof MediaRecorder === 'undefined') {
+      toast.error('Turn on your microphone to test it');
+      return;
+    }
+    const rec = new MediaRecorder(new MediaStream([track]));
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    rec.onstop = async () => {
+      const url = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType }));
+      const audio = new Audio(url) as SinkAudio;
+      const out = choicesRef.current.audioOutputDeviceId;
+      if (out && audio.setSinkId) await audio.setSinkId(out).catch(() => undefined);
+      const done = () => {
+        setMicTest('idle');
+        URL.revokeObjectURL(url);
+      };
+      audio.onended = done;
+      setMicTest('playing');
+      audio.play().catch(done);
+    };
+    rec.start();
+    setMicTest('recording');
+    setTimeout(() => rec.state !== 'inactive' && rec.stop(), 4000);
+  };
 
   const state = (on: boolean, working: boolean): DeviceState =>
     !on ? 'off' : working ? 'ok' : error ? 'problem' : 'starting';
@@ -466,6 +628,18 @@ export function PreJoin({
   const people = (meeting.people ?? []).filter((p) => p.id !== user.id);
   const host = meeting.host.displayName || meeting.host.username;
   const link = meetingLink(meeting.code);
+  const invitation = `Join my StreamLine meeting: ${meeting.title}\n${link}\nMeeting code: ${meeting.code}`;
+  const copy = async (what: 'link' | 'invite') => {
+    if (
+      await copyText(
+        what === 'link' ? link : invitation,
+        what === 'link' ? undefined : 'Invitation copied'
+      )
+    ) {
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1600);
+    }
+  };
   const who =
     meeting.inCall === 0
       ? 'Nobody is in the call yet'
@@ -476,317 +650,528 @@ export function PreJoin({
               meeting.inCall - 1 === 1 ? 'other' : 'others'
             } are in the call`
         : `${meeting.inCall} ${meeting.inCall === 1 ? 'person is' : 'people are'} in the call`;
-  const joiningWith = [
-    choices.audio ? 'microphone on' : 'microphone off',
-    choices.video ? 'camera on' : 'camera off'
-  ].join(' · ');
 
   return (
-    <div className="sl-meet-prejoin">
-      <section className="sl-meet-stage-card" aria-label="Camera and microphone check">
-        <div className="sl-meet-preview">
-          {choices.video ? (
-            <video ref={videoRef} autoPlay playsInline muted className="sl-meet-mirror" />
-          ) : (
-            <div className="sl-meet-preview-off">
-              <Avatar name={user.username} src={user.avatarUrl} size={96} />
-              <span>Camera is off</span>
-            </div>
-          )}
-          <span className="sl-meet-preview-name">
-            {choices.audio ? <Mic size={13} /> : <MicOff size={13} />}
-            {name}
-          </span>
-          {choices.audio && (
-            <span className="sl-meet-preview-level" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
-                <i
-                  key={i}
-                  style={{
-                    transform: `scaleY(${Math.min(1, 0.45 + level * (i === 1 ? 1.4 : 1))})`
-                  }}
-                />
-              ))}
-            </span>
-          )}
-          <div className="sl-meet-preview-bar">
-            <Tip label={choices.audio ? 'Turn off microphone (⌘D)' : 'Turn on microphone (⌘D)'}>
-              <button
-                type="button"
-                className={`sl-meet-ctl ${choices.audio ? '' : 'off'}`}
-                onClick={() => set({ audio: !choices.audio })}
-                aria-pressed={choices.audio}
-                aria-label={choices.audio ? 'Turn off microphone' : 'Turn on microphone'}
-              >
-                {choices.audio ? <Mic size={20} /> : <MicOff size={20} />}
-              </button>
-            </Tip>
-            <Tip label={choices.video ? 'Turn off camera (⌘E)' : 'Turn on camera (⌘E)'}>
-              <button
-                type="button"
-                className={`sl-meet-ctl ${choices.video ? '' : 'off'}`}
-                onClick={() => set({ video: !choices.video })}
-                aria-pressed={choices.video}
-                aria-label={choices.video ? 'Turn off camera' : 'Turn on camera'}
-              >
-                {choices.video ? <Video size={20} /> : <VideoOff size={20} />}
-              </button>
-            </Tip>
-          </div>
-        </div>
-
-        {error && (
-          <div className="sl-meet-warn" role="alert">
-            <span>{error}</span>
-            <button
-              type="button"
-              className="sl-btn sl-btn-sm"
-              onClick={() => setRetry((r) => r + 1)}
-            >
-              <RefreshCw size={14} /> Try again
-            </button>
-          </div>
-        )}
-
-        <div className="sl-meet-check-head">
-          <b>Check your setup</b>
-          <span>
-            <Keyboard size={13} /> ⌘D microphone · ⌘E camera
-          </span>
-        </div>
-        <div className={`sl-meet-devices ${speakerOk && speakers.length > 0 ? 'three' : ''}`}>
-          <label className="sl-meet-device">
-            <span className="sl-meet-device-head">
-              <Mic size={14} /> Microphone
-              <DeviceStatus state={micState} />
-            </span>
-            <select
-              className="sl-input"
-              value={choices.audioDeviceId ?? ''}
-              onChange={(e) => set({ audioDeviceId: e.target.value || undefined })}
-              disabled={mics.length === 0}
-            >
-              <option value="">System default</option>
-              {mics.map((d, i) => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || `Microphone ${i + 1}`}
-                </option>
-              ))}
-            </select>
-            <span className="sl-meet-level" aria-label="Microphone level">
-              {Array.from({ length: 16 }, (_, i) => (
-                <i key={i} className={choices.audio && level * 16 > i + 0.5 ? 'on' : ''} />
-              ))}
-            </span>
-          </label>
-          <label className="sl-meet-device">
-            <span className="sl-meet-device-head">
-              <Video size={14} /> Camera
-              <DeviceStatus state={camState} />
-            </span>
-            <select
-              className="sl-input"
-              value={choices.videoDeviceId ?? ''}
-              onChange={(e) => set({ videoDeviceId: e.target.value || undefined })}
-              disabled={cams.length === 0}
-            >
-              <option value="">System default</option>
-              {cams.map((d, i) => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || `Camera ${i + 1}`}
-                </option>
-              ))}
-            </select>
-            <span className="sl-meet-device-foot">
-              {choices.video
-                ? 'Your preview is mirrored; others see you the right way round'
-                : 'Others see your picture'}
-            </span>
-          </label>
-          {speakerOk && speakers.length > 0 && (
-            <div className="sl-meet-device">
-              <label className="sl-meet-device-head" htmlFor="meet-speaker">
-                <Volume2 size={14} /> Speaker
-              </label>
-              <select
-                id="meet-speaker"
-                className="sl-input"
-                value={choices.audioOutputDeviceId ?? ''}
-                onChange={(e) => set({ audioOutputDeviceId: e.target.value || undefined })}
-              >
-                <option value="">System default</option>
-                {speakers.map((d, i) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label || `Speaker ${i + 1}`}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="sl-meet-test"
-                onClick={() =>
-                  void playTestSound(choices.audioOutputDeviceId).catch(() =>
-                    toast.error('Could not play the test sound')
-                  )
-                }
-              >
-                <Volume2 size={13} /> Play test sound
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
-
-      <aside className="sl-meet-side-card">
-        <div className="sl-meet-side-top">
-          <span className="sl-mh-kicker">
-            <ShieldCheck size={14} /> Private meeting
-          </span>
-          {meeting.isHost && (
-            <Tip label="Edit name and description">
-              <button
-                type="button"
-                className="sl-icon-btn"
-                onClick={() => setEditing(true)}
-                aria-label="Edit meeting"
-              >
-                <Pencil size={16} />
-              </button>
-            </Tip>
-          )}
-        </div>
-        <div className="sl-meet-side-title">
-          <h1>{meeting.title}</h1>
-          <p className="sl-meet-host">
+    <div className="sl-lobby">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <nav className="sl-ph-crumb" aria-label="Breadcrumb">
+            <Link href="/meet">
+              <ArrowLeft size={15} /> Meetings
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className="sl-ph-crumb-here">{meeting.title}</span>
+          </nav>
+          <h1 className="sl-ph-title">{meeting.title}</h1>
+          <p className="sl-lobby-meta">
             <Avatar name={meeting.host.username} src={meeting.host.avatarUrl} size={22} />
-            {meeting.isHost ? 'You are the host' : `Hosted by ${host}`}
-          </p>
-          {meeting.description && <p className="sl-meet-desc">{meeting.description}</p>}
-        </div>
-
-        <div className={`sl-meet-who ${meeting.inCall > 0 ? 'live' : ''}`}>
-          {people.length > 0 ? (
-            <span className="sl-mh-stack">
-              {people.slice(0, 4).map((p) => (
-                <Avatar key={p.id} name={p.username} src={p.avatarUrl} size={30} />
-              ))}
-              {people.length > 4 && <span className="sl-mh-more">+{meeting.inCall - 4}</span>}
-            </span>
-          ) : (
-            <span className="sl-meet-who-ic">
-              <Users size={16} />
-            </span>
-          )}
-          <span>
-            <b>{who}</b>
-            <small>{meeting.inCall > 0 ? 'Live now' : 'Be the first to join'}</small>
-          </span>
-        </div>
-
-        {!meeting.isHost && (
-          <ul className="sl-meet-facts">
-            <li>
-              {meeting.waitingRoom ? <UserCheck size={14} /> : <DoorOpen size={14} />}
-              {meeting.waitingRoom ? 'The host lets you in' : 'You join straight away'}
-            </li>
-            <li>
-              <MonitorUp size={14} />
-              {meeting.guestsCanShareScreen ? 'You can present' : 'Only the host presents'}
-            </li>
+            <span>{meeting.isHost ? 'You are the host' : `Hosted by ${host}`}</span>
+            <span aria-hidden="true">·</span>
+            <span>Created {timeAgo(meeting.createdAt)}</span>
             {meeting.locked && (
-              <li>
-                <Lock size={14} /> Locked
-              </li>
+              <span className="sl-lobby-pill">
+                <Lock size={12} /> Locked
+              </span>
             )}
-          </ul>
-        )}
-
-        <div className="sl-meet-action">
-          {action}
-          <p className="sl-meet-joining-with">You will join with {joiningWith}</p>
+          </p>
+          {meeting.description && <p className="sl-lobby-desc">{meeting.description}</p>}
         </div>
+        <div className="sl-ph-actions">
+          {meeting.isHost && (
+            <button type="button" className="sl-btn" onClick={() => setEditing(true)}>
+              <Pencil size={15} /> Edit
+            </button>
+          )}
+          <button type="button" className="sl-btn" onClick={() => void copy('link')}>
+            {copied === 'link' ? <Check size={15} /> : <Link2 size={15} />}
+            {copied === 'link' ? 'Copied' : 'Copy link'}
+          </button>
+        </div>
+      </header>
 
-        {meeting.isHost && <Requests code={meeting.code} />}
-
-        {meeting.isHost && (
-          <section className="sl-meet-side-section" aria-label="Invite people">
-            <span className="sl-meet-side-label">Invite people</span>
-            <div className="sl-meet-invite-row">
-              <input
-                className="sl-input"
-                value={link}
-                readOnly
-                onFocus={(e) => e.currentTarget.select()}
-                aria-label="Invite link"
+      <div className="sl-lobby-grid">
+        <div className="sl-lobby-main">
+          <section className="sl-lobby-stage" aria-label="Camera preview">
+            {choices.video ? (
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className={mirror ? 'sl-meet-mirror' : undefined}
               />
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm"
-                onClick={async () => {
-                  if (await copyText(link)) {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1600);
-                  }
-                }}
-              >
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
-              <Tip label="More ways to share">
+            ) : (
+              <div className="sl-lobby-stage-off">
+                <Avatar name={user.username} src={user.avatarUrl} size={96} />
+                <span>Camera is off</span>
+              </div>
+            )}
+            <div className="sl-lobby-stage-top">
+              <span className="sl-lobby-tag">
+                {choices.audio ? <Mic size={13} /> : <MicOff size={13} />}
+                {name}
+                {choices.audio && (
+                  <span className="sl-lobby-tag-level" aria-hidden="true">
+                    {[0, 1, 2].map((i) => (
+                      <i
+                        key={i}
+                        style={{
+                          transform: `scaleY(${Math.min(1, 0.35 + level * (i === 1 ? 1.5 : 1.1))})`
+                        }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </span>
+              {choices.video && <span className="sl-lobby-tag">{hd ? 'HD 720p' : '360p'}</span>}
+            </div>
+            <div className="sl-lobby-stage-bar">
+              <Tip label={choices.audio ? 'Turn off microphone (⌘D)' : 'Turn on microphone (⌘D)'}>
                 <button
                   type="button"
-                  className="sl-icon-btn"
-                  onClick={() => setSharing(true)}
-                  aria-label="More ways to share"
+                  className={`sl-lobby-ctl ${choices.audio ? '' : 'off'}`}
+                  onClick={() => set({ audio: !choices.audio })}
+                  aria-pressed={choices.audio}
+                  aria-label={choices.audio ? 'Turn off microphone' : 'Turn on microphone'}
                 >
-                  <Share2 size={16} />
+                  {choices.audio ? <Mic size={20} /> : <MicOff size={20} />}
+                </button>
+              </Tip>
+              <Tip label={choices.video ? 'Turn off camera (⌘E)' : 'Turn on camera (⌘E)'}>
+                <button
+                  type="button"
+                  className={`sl-lobby-ctl ${choices.video ? '' : 'off'}`}
+                  onClick={() => set({ video: !choices.video })}
+                  aria-pressed={choices.video}
+                  aria-label={choices.video ? 'Turn off camera' : 'Turn on camera'}
+                >
+                  {choices.video ? <Video size={20} /> : <VideoOff size={20} />}
                 </button>
               </Tip>
             </div>
-            <span className="sl-meet-code-line">
-              Code <code>{meeting.code}</code>
-            </span>
           </section>
-        )}
 
-        {meeting.isHost && (
-          <section className="sl-meet-side-section" aria-label="Meeting settings">
-            <span className="sl-meet-side-label">Settings</span>
-            <Setting
-              label="Waiting room"
-              hint="People ask to join and you let them in"
-              checked={meeting.waitingRoom}
-              disabled={saving === 'waitingRoom'}
-              onChange={(v) =>
-                void update({ waitingRoom: v }, v ? 'Waiting room on' : 'Waiting room off')
-              }
-            />
-            <Setting
-              label="Lock meeting"
-              hint="Nobody new can join or ask"
-              checked={meeting.locked}
-              disabled={saving === 'locked'}
-              onChange={(v) =>
-                void update({ locked: v }, v ? 'Meeting locked' : 'Meeting unlocked')
-              }
-            />
-            <Setting
-              label="Everyone can present"
-              hint="Off: only you share your screen"
-              checked={meeting.guestsCanShareScreen}
-              disabled={saving === 'guestsCanShareScreen'}
-              onChange={(v) => void update({ guestsCanShareScreen: v })}
-            />
-            <button type="button" className="sl-meet-end" onClick={() => void end()}>
-              <X size={14} /> End meeting for everyone
-            </button>
+          {error && (
+            <div className="sl-lobby-alert" role="alert">
+              <span>{error}</span>
+              <button
+                type="button"
+                className="sl-btn sl-btn-sm"
+                onClick={() => setRetry((r) => r + 1)}
+              >
+                <RefreshCw size={14} /> Try again
+              </button>
+            </div>
+          )}
+
+          <section className="sl-sec" aria-labelledby="lobby-check">
+            <h2 className="sl-sec-head" id="lobby-check">
+              <SlidersHorizontal size={16} /> Check your setup
+              <span className="sl-lobby-keys">
+                <Keyboard size={14} /> ⌘D microphone · ⌘E camera
+              </span>
+            </h2>
+            <div className="sl-sec-body sl-cols-2">
+              <div className="sl-lobby-device">
+                <div className="sl-lobby-device-head">
+                  <Mic size={15} />
+                  <label htmlFor="lobby-mic">Microphone</label>
+                  <DeviceStatus state={micState} />
+                </div>
+                <select
+                  id="lobby-mic"
+                  className="sl-input"
+                  value={choices.audioDeviceId ?? ''}
+                  onChange={(e) => set({ audioDeviceId: e.target.value || undefined })}
+                  disabled={mics.length === 0}
+                >
+                  <option value="">System default</option>
+                  {mics.map((d, i) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label || `Microphone ${i + 1}`}
+                    </option>
+                  ))}
+                </select>
+                <span className="sl-lobby-meter" aria-label="Microphone level">
+                  {Array.from({ length: 24 }, (_, i) => (
+                    <i key={i} className={choices.audio && level * 24 > i + 0.5 ? 'on' : ''} />
+                  ))}
+                </span>
+                <div className="sl-lobby-device-foot">
+                  <span>
+                    {micTest === 'recording'
+                      ? 'Recording… say something'
+                      : micTest === 'playing'
+                        ? 'Playing it back'
+                        : 'Hear how you sound'}
+                  </span>
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-sm"
+                    onClick={testMic}
+                    disabled={micTest !== 'idle' || !live.audio}
+                  >
+                    {micTest === 'idle' ? (
+                      <AudioLines size={14} />
+                    ) : (
+                      <span className="sl-lobby-rec" />
+                    )}
+                    {micTest === 'idle'
+                      ? 'Test microphone'
+                      : micTest === 'recording'
+                        ? 'Recording'
+                        : 'Playing'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="sl-lobby-device">
+                <div className="sl-lobby-device-head">
+                  <Video size={15} />
+                  <label htmlFor="lobby-cam">Camera</label>
+                  <DeviceStatus state={camState} />
+                </div>
+                <select
+                  id="lobby-cam"
+                  className="sl-input"
+                  value={choices.videoDeviceId ?? ''}
+                  onChange={(e) => set({ videoDeviceId: e.target.value || undefined })}
+                  disabled={cams.length === 0}
+                >
+                  <option value="">System default</option>
+                  {cams.map((d, i) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label || `Camera ${i + 1}`}
+                    </option>
+                  ))}
+                </select>
+                <div className="sl-lobby-seg" role="group" aria-label="Video quality">
+                  <button
+                    type="button"
+                    className={hd ? 'on' : ''}
+                    aria-pressed={hd}
+                    onClick={() => set({ quality: 'hd' })}
+                  >
+                    HD 720p
+                  </button>
+                  <button
+                    type="button"
+                    className={!hd ? 'on' : ''}
+                    aria-pressed={!hd}
+                    onClick={() => set({ quality: 'sd' })}
+                  >
+                    Standard 360p
+                  </button>
+                </div>
+                <div className="sl-lobby-device-foot">
+                  <span className={light === 'dark' ? 'warn' : ''}>
+                    <Sun size={14} />
+                    {!choices.video
+                      ? 'Turn on your camera to check the lighting'
+                      : light === 'dark'
+                        ? 'Your picture looks dark. Face a window or a lamp.'
+                        : light === 'ok'
+                          ? 'Lighting looks good'
+                          : 'Checking the lighting…'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="sl-lobby-device">
+                <div className="sl-lobby-device-head">
+                  <Volume2 size={15} />
+                  <label htmlFor="lobby-speaker">Speaker</label>
+                </div>
+                {speakerOk && speakers.length > 0 ? (
+                  <select
+                    id="lobby-speaker"
+                    className="sl-input"
+                    value={choices.audioOutputDeviceId ?? ''}
+                    onChange={(e) => set({ audioOutputDeviceId: e.target.value || undefined })}
+                  >
+                    <option value="">System default</option>
+                    {speakers.map((d, i) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.label || `Speaker ${i + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="sl-lobby-device-note">
+                    This browser plays sound on your system speaker. Change it in your
+                    computer&apos;s sound settings.
+                  </p>
+                )}
+                <div className="sl-lobby-device-foot">
+                  <span>Can you hear it?</span>
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-sm"
+                    onClick={() =>
+                      void playTestSound(speakerOk ? choices.audioOutputDeviceId : undefined).catch(
+                        () => toast.error('Could not play the test sound')
+                      )
+                    }
+                  >
+                    <Play size={13} /> Play test sound
+                  </button>
+                </div>
+              </div>
+
+              <div className="sl-lobby-device">
+                <div className="sl-lobby-device-head">
+                  {conn.state === 'offline' ? <WifiOff size={15} /> : <Wifi size={15} />}
+                  <span>Connection</span>
+                  <span
+                    className={`sl-lobby-state ${conn.state === 'good' ? 'ok' : conn.state === 'checking' ? 'starting' : 'problem'}`}
+                  >
+                    <i />
+                    {conn.state === 'checking'
+                      ? 'Checking'
+                      : conn.state === 'good'
+                        ? 'Good'
+                        : conn.state === 'fair'
+                          ? 'Fair'
+                          : conn.state === 'poor'
+                            ? 'Slow'
+                            : 'Offline'}
+                  </span>
+                </div>
+                <div className="sl-lobby-conn">
+                  <Gauge size={20} />
+                  <span>
+                    <b>{CONN_TEXT[conn.state].title}</b>
+                    <small>
+                      {conn.rtt !== undefined ? `Server answers in ${conn.rtt} ms. ` : ''}
+                      {CONN_TEXT[conn.state].hint}
+                    </small>
+                  </span>
+                </div>
+                <div className="sl-lobby-device-foot">
+                  <span>Changed networks?</span>
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-sm"
+                    onClick={conn.recheck}
+                    disabled={conn.state === 'checking'}
+                  >
+                    <RefreshCw size={13} /> Check again
+                  </button>
+                </div>
+              </div>
+            </div>
           </section>
-        )}
 
-        <p className="sl-meet-note">
-          <ShieldCheck size={14} /> Nothing is recorded. Chat disappears when the call ends.
-        </p>
-      </aside>
+          <section className="sl-sec" aria-labelledby="lobby-sound">
+            <h2 className="sl-sec-head" id="lobby-sound">
+              <Settings2 size={16} /> Sound and video
+            </h2>
+            <div className="sl-sec-body">
+              <div className="sl-sec-card">
+                <SwitchRow
+                  label="Noise suppression"
+                  hint="Filters out typing, fans and other background noise"
+                  checked={processing.noiseSuppression}
+                  onChange={(v) => set({ noiseSuppression: v })}
+                />
+                <SwitchRow
+                  label="Echo cancellation"
+                  hint="Stops others hearing themselves through your speakers"
+                  checked={processing.echoCancellation}
+                  onChange={(v) => set({ echoCancellation: v })}
+                />
+                <SwitchRow
+                  label="Automatic volume"
+                  hint="Keeps your voice at a steady level when you move"
+                  checked={processing.autoGainControl}
+                  onChange={(v) => set({ autoGainControl: v })}
+                />
+                <SwitchRow
+                  icon={<FlipHorizontal2 size={16} />}
+                  label="Mirror my video"
+                  hint="Only changes how you see yourself; others see you the right way round"
+                  checked={mirror}
+                  onChange={(v) => set({ mirror: v })}
+                />
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside className="sl-lobby-side">
+          <section className="sl-sec" aria-label="Join the meeting">
+            <div className="sl-sec-card sl-lobby-join">
+              <div className={`sl-lobby-who ${meeting.inCall > 0 ? 'live' : ''}`}>
+                {people.length > 0 ? (
+                  <span className="sl-mcard-stack">
+                    {people.slice(0, 4).map((p) => (
+                      <Avatar key={p.id} name={p.username} src={p.avatarUrl} size={30} />
+                    ))}
+                    {people.length > 4 && (
+                      <span className="sl-mcard-more">+{meeting.inCall - 4}</span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="sl-rowlist-ic">
+                    <Users size={16} />
+                  </span>
+                )}
+                <span>
+                  <b>{who}</b>
+                  <small>{meeting.inCall > 0 ? 'Live now' : 'Be the first to join'}</small>
+                </span>
+              </div>
+
+              {!meeting.isHost && (
+                <ul className="sl-lobby-facts">
+                  <li>
+                    {meeting.waitingRoom ? <UserCheck size={15} /> : <DoorOpen size={15} />}
+                    {meeting.waitingRoom ? 'The host lets you in' : 'You join straight away'}
+                  </li>
+                  <li>
+                    <MonitorUp size={15} />
+                    {meeting.guestsCanShareScreen ? 'You can present' : 'Only the host presents'}
+                  </li>
+                  {meeting.locked && (
+                    <li>
+                      <Lock size={15} /> Locked
+                    </li>
+                  )}
+                </ul>
+              )}
+
+              <div className="sl-lobby-action">{action}</div>
+
+              <div className="sl-lobby-with">
+                <span>You will join with</span>
+                <button
+                  type="button"
+                  className={`sl-lobby-chip ${choices.audio ? 'on' : ''}`}
+                  onClick={() => set({ audio: !choices.audio })}
+                  aria-pressed={choices.audio}
+                >
+                  {choices.audio ? <Mic size={13} /> : <MicOff size={13} />}
+                  {choices.audio ? 'Mic on' : 'Mic off'}
+                </button>
+                <button
+                  type="button"
+                  className={`sl-lobby-chip ${choices.video ? 'on' : ''}`}
+                  onClick={() => set({ video: !choices.video })}
+                  aria-pressed={choices.video}
+                >
+                  {choices.video ? <Video size={13} /> : <VideoOff size={13} />}
+                  {choices.video ? 'Camera on' : 'Camera off'}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {meeting.isHost && <Requests code={meeting.code} />}
+
+          {meeting.isHost && (
+            <section className="sl-sec" aria-labelledby="lobby-invite">
+              <h2 className="sl-sec-head" id="lobby-invite">
+                <Link2 size={16} /> Invite people
+              </h2>
+              <div className="sl-sec-card sl-lobby-invite">
+                <div className="sl-lobby-link">
+                  <input
+                    value={link}
+                    readOnly
+                    onFocus={(e) => e.currentTarget.select()}
+                    aria-label="Invite link"
+                  />
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-sm"
+                    onClick={() => void copy('link')}
+                  >
+                    {copied === 'link' ? <Check size={14} /> : <Copy size={14} />}
+                    {copied === 'link' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <div className="sl-lobby-invite-foot">
+                  <span>
+                    Code <code>{meeting.code}</code>
+                  </span>
+                  <span className="sl-lobby-invite-btns">
+                    <button
+                      type="button"
+                      className="sl-btn sl-btn-sm"
+                      onClick={() => void copy('invite')}
+                    >
+                      {copied === 'invite' ? <Check size={14} /> : <Copy size={14} />}
+                      {copied === 'invite' ? 'Copied' : 'Copy invitation'}
+                    </button>
+                    <Tip label="More ways to share">
+                      <button
+                        type="button"
+                        className="sl-btn sl-btn-sm"
+                        onClick={() => setSharing(true)}
+                        aria-label="More ways to share"
+                      >
+                        <Share2 size={14} />
+                      </button>
+                    </Tip>
+                  </span>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {meeting.isHost && (
+            <section className="sl-sec" aria-labelledby="lobby-settings">
+              <h2 className="sl-sec-head" id="lobby-settings">
+                <ShieldCheck size={16} /> Meeting settings
+              </h2>
+              <div className="sl-sec-card">
+                <SwitchRow
+                  label="Waiting room"
+                  hint="People ask to join and you let them in"
+                  checked={meeting.waitingRoom}
+                  disabled={saving === 'waitingRoom'}
+                  onChange={(v) =>
+                    void update({ waitingRoom: v }, v ? 'Waiting room on' : 'Waiting room off')
+                  }
+                />
+                <SwitchRow
+                  label="Lock meeting"
+                  hint="Nobody new can join or ask"
+                  checked={meeting.locked}
+                  disabled={saving === 'locked'}
+                  onChange={(v) =>
+                    void update({ locked: v }, v ? 'Meeting locked' : 'Meeting unlocked')
+                  }
+                />
+                <SwitchRow
+                  label="Everyone can present"
+                  hint="Off: only you share your screen"
+                  checked={meeting.guestsCanShareScreen}
+                  disabled={saving === 'guestsCanShareScreen'}
+                  onChange={(v) => void update({ guestsCanShareScreen: v })}
+                />
+                <div className="sl-lobby-end">
+                  <span>
+                    <b>End meeting for everyone</b>
+                    <small>Disconnects everyone and the link stops working</small>
+                  </span>
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-sm sl-lobby-danger"
+                    onClick={() => void end()}
+                  >
+                    <X size={14} /> End
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <p className="sl-lobby-note">
+            <ShieldCheck size={14} /> Nothing is recorded. Chat disappears when the call ends.
+          </p>
+        </aside>
+      </div>
 
       <ShareDialog
         meeting={sharing ? meeting : null}

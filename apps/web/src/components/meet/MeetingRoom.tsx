@@ -17,7 +17,14 @@ import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { liveKitUrl } from '@/lib/meetings';
 import { Skeleton } from '@/components/app/primitives';
-import { loadChoices, PreJoin, saveChoices, type MediaChoices } from './PreJoin';
+import {
+  audioProcessing,
+  captureResolution,
+  loadChoices,
+  PreJoin,
+  saveChoices,
+  type MediaChoices
+} from './PreJoin';
 import { CallView } from './Call';
 
 type Blocked = 'NOT_FOUND' | 'ENDED' | 'DENIED' | 'REMOVED' | 'LOCKED' | 'FULL' | 'UNAVAILABLE';
@@ -169,15 +176,17 @@ export function MeetingRoom({ code }: { code: string }) {
       // Only send/receive the quality each tile needs: what makes ~20 cameras workable.
       adaptiveStream: true,
       dynacast: true,
+      // Quality and sound processing picked in the lobby.
       videoCaptureDefaults: {
-        resolution: VideoPresets.h720.resolution,
+        resolution:
+          captureResolution(choices).height === 360
+            ? VideoPresets.h360.resolution
+            : VideoPresets.h720.resolution,
         deviceId: choices.videoDeviceId
       },
       audioCaptureDefaults: {
         deviceId: choices.audioDeviceId,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true
+        ...audioProcessing(choices)
       },
       // Speaker picked in the lobby, where the browser can switch outputs.
       ...(choices.audioOutputDeviceId
@@ -192,7 +201,15 @@ export function MeetingRoom({ code }: { code: string }) {
       }
     }),
     // Devices picked in the lobby; during the call the device menus switch them.
-    [choices.audioDeviceId, choices.videoDeviceId, choices.audioOutputDeviceId]
+    [
+      choices.audioDeviceId,
+      choices.videoDeviceId,
+      choices.audioOutputDeviceId,
+      choices.quality,
+      choices.noiseSuppression,
+      choices.echoCancellation,
+      choices.autoGainControl
+    ]
   );
 
   const left = useRef(false);
@@ -392,22 +409,13 @@ export function MeetingRoom({ code }: { code: string }) {
 
   return (
     <Screen>
-      <div className="sl-meet-lobby">
-        <nav className="sl-meet-crumbs" aria-label="Breadcrumb">
-          <Link href="/meet">
-            <ArrowLeft size={16} /> Meetings
-          </Link>
-          <span aria-hidden="true">/</span>
-          <span className="sl-meet-crumb-here">{meeting.title}</span>
-        </nav>
-        <PreJoin
-          meeting={meeting}
-          user={user}
-          choices={choices}
-          onChoices={setChoices}
-          action={action}
-        />
-      </div>
+      <PreJoin
+        meeting={meeting}
+        user={user}
+        choices={choices}
+        onChoices={setChoices}
+        action={action}
+      />
     </Screen>
   );
 }
