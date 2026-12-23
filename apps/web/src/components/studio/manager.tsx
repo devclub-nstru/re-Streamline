@@ -2,10 +2,19 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageSquare, MessageSquareOff, Save, ShieldCheck, Timer, UserCheck } from 'lucide-react';
+import {
+  Check,
+  MessageSquare,
+  MessageSquareOff,
+  Save,
+  ShieldCheck,
+  Timer,
+  UserCheck
+} from 'lucide-react';
 import { toast } from 'sonner';
 import type { ChannelModSettings, StreamDTO } from '@streamline/types';
 import { api, ApiError } from '@/lib/api';
+import { Menu, MenuItem, MenuLabel, Tip } from '@/components/app/primitives';
 
 const errText = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message : fallback;
@@ -171,7 +180,7 @@ export function QuickEdit({
 
 const SLOW = [0, 3, 10, 30, 60];
 
-/** The chat settings creators change most during a stream, next to the chat itself. */
+/** The chat settings creators change most during a stream, as one row above the chat. */
 export function ChatControls() {
   const qc = useQueryClient();
   const { data: s } = useQuery({
@@ -179,7 +188,7 @@ export function ChatControls() {
     queryFn: () => api.moderation.settings()
   });
   const [saving, setSaving] = useState<string | null>(null);
-  if (!s) return null;
+  if (!s) return <div className="sl-mgr-chatctl" aria-hidden="true" />;
   const save = async (
     what: string,
     patch: Partial<ChannelModSettings>,
@@ -200,79 +209,108 @@ export function ChatControls() {
       setSaving(null);
     }
   };
+  const slowOptions = SLOW.includes(s.slowModeSeconds) ? SLOW : [...SLOW, s.slowModeSeconds];
   return (
     <div className="sl-mgr-chatctl" role="group" aria-label="Chat controls">
-      <button
-        type="button"
-        className={!s.chatEnabled ? 'on warn' : ''}
-        aria-pressed={!s.chatEnabled}
-        disabled={saving === 'chat'}
-        onClick={() =>
-          void save(
-            'chat',
-            { chatEnabled: !s.chatEnabled },
-            s.chatEnabled ? 'Chat turned off' : 'Chat turned on'
-          )
-        }
-        title={s.chatEnabled ? 'Turn chat off' : 'Turn chat on'}
-      >
-        {s.chatEnabled ? <MessageSquare size={14} /> : <MessageSquareOff size={14} />}
-        {s.chatEnabled ? 'Chat on' : 'Chat off'}
-      </button>
-      <label className={`sl-mgr-chatctl-select ${s.slowModeSeconds ? 'on' : ''}`}>
-        <Timer size={14} />
-        <select
-          value={s.slowModeSeconds}
-          disabled={saving === 'slow'}
-          onChange={(e) => {
-            const v = Number(e.target.value);
+      <Tip label={s.chatEnabled ? 'Turn chat off for everyone' : 'Turn chat back on'}>
+        <button
+          type="button"
+          className={!s.chatEnabled ? 'on warn' : ''}
+          aria-pressed={!s.chatEnabled}
+          disabled={saving === 'chat'}
+          onClick={() =>
             void save(
-              'slow',
-              { slowModeSeconds: v },
-              v ? `Slow mode: one message every ${v} s` : 'Slow mode off'
-            );
-          }}
-          aria-label="Slow mode"
+              'chat',
+              { chatEnabled: !s.chatEnabled },
+              s.chatEnabled ? 'Chat turned off' : 'Chat turned on'
+            )
+          }
         >
-          {(SLOW.includes(s.slowModeSeconds) ? SLOW : [...SLOW, s.slowModeSeconds]).map((v) => (
-            <option key={v} value={v}>
-              {v ? `Slow ${v}s` : 'Slow mode off'}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        type="button"
-        className={s.followersOnly ? 'on' : ''}
-        aria-pressed={s.followersOnly}
-        disabled={saving === 'followers'}
-        onClick={() =>
-          void save(
-            'followers',
-            { followersOnly: !s.followersOnly },
-            s.followersOnly ? 'Everyone can chat' : 'Followers-only chat'
-          )
+          {s.chatEnabled ? <MessageSquare size={16} /> : <MessageSquareOff size={16} />}
+          <span>
+            <b>Chat</b>
+            <small>{s.chatEnabled ? 'On' : 'Off'}</small>
+          </span>
+        </button>
+      </Tip>
+      <Menu
+        align="start"
+        width={200}
+        trigger={
+          <button
+            type="button"
+            className={s.slowModeSeconds ? 'on' : ''}
+            disabled={saving === 'slow'}
+            aria-label="Slow mode"
+          >
+            <Timer size={16} />
+            <span>
+              <b>Slow mode</b>
+              <small>{s.slowModeSeconds ? `${s.slowModeSeconds} s` : 'Off'}</small>
+            </span>
+          </button>
         }
       >
-        <UserCheck size={14} /> Followers only
-      </button>
-      <button
-        type="button"
-        className={s.shieldMode ? 'on warn' : ''}
-        aria-pressed={s.shieldMode}
-        disabled={saving === 'shield'}
-        onClick={() =>
-          void save(
-            'shield',
-            {},
-            s.shieldMode ? 'Shield Mode off' : 'Shield Mode on: your strictest settings apply',
-            !s.shieldMode
-          )
-        }
-        title="Shield Mode applies your strictest chat settings at once (for raids and spam)"
-      >
-        <ShieldCheck size={14} /> Shield Mode
-      </button>
+        <MenuLabel>One message every…</MenuLabel>
+        {slowOptions.map((v) => (
+          <MenuItem
+            key={v}
+            icon={v === s.slowModeSeconds ? <Check size={15} /> : <span style={{ width: 15 }} />}
+            onSelect={() =>
+              void save(
+                'slow',
+                { slowModeSeconds: v },
+                v ? `Slow mode: one message every ${v} s` : 'Slow mode off'
+              )
+            }
+          >
+            {v ? `${v} seconds` : 'Off'}
+          </MenuItem>
+        ))}
+      </Menu>
+      <Tip label={s.followersOnly ? 'Let everyone chat' : 'Only followers can chat'}>
+        <button
+          type="button"
+          className={s.followersOnly ? 'on' : ''}
+          aria-pressed={s.followersOnly}
+          disabled={saving === 'followers'}
+          onClick={() =>
+            void save(
+              'followers',
+              { followersOnly: !s.followersOnly },
+              s.followersOnly ? 'Everyone can chat' : 'Followers-only chat'
+            )
+          }
+        >
+          <UserCheck size={16} />
+          <span>
+            <b>Followers</b>
+            <small>{s.followersOnly ? 'Only' : 'Everyone'}</small>
+          </span>
+        </button>
+      </Tip>
+      <Tip label="Applies your strictest chat settings at once, for raids and spam">
+        <button
+          type="button"
+          className={s.shieldMode ? 'on warn' : ''}
+          aria-pressed={s.shieldMode}
+          disabled={saving === 'shield'}
+          onClick={() =>
+            void save(
+              'shield',
+              {},
+              s.shieldMode ? 'Shield Mode off' : 'Shield Mode on: your strictest settings apply',
+              !s.shieldMode
+            )
+          }
+        >
+          <ShieldCheck size={16} />
+          <span>
+            <b>Shield</b>
+            <small>{s.shieldMode ? 'On' : 'Off'}</small>
+          </span>
+        </button>
+      </Tip>
     </div>
   );
 }

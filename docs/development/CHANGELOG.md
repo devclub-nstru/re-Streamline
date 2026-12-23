@@ -14,6 +14,23 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — Stream manager: chat fixed in this worktree, cleaner chat controls
+
+- **Type:** Dev environment and UI (web)
+- **Status:** Implemented. Checked with a two-account live chat test. Branch `Shikhar/creator-studio`.
+- **Chat not working (cause and fix):**
+  - The cause was the dev setup, not the code. The web app on :3100 connected to the realtime server on :4002, which belongs to the other worktree and only accepts its own frontend origin, so the Socket.IO handshake failed (400).
+  - This worktree now runs its own realtime server on :4012 (`REALTIME_PORT=4012`, `FRONTEND_URL=http://localhost:3100`). `.env` sets `NEXT_PUBLIC_REALTIME_URL=http://localhost:4012`, and `next dev` was restarted with it.
+- **Chat controls** (`components/studio/manager.tsx`, `.sl-mgr-chatctl`): the four wrapping pills are now one toolbar of four equal cells, each showing an icon, the name and the current state: Chat On/Off, Slow mode Off/N s, Followers Everyone/Only, Shield On/Off.
+  - Slow mode opens a menu ("One message every…", Off/3/10/30/60 seconds) instead of a native select.
+  - Tooltips explain each control; the "on" state is filled, and Chat off and Shield on are amber.
+- **Chat column:** it now fits the first screen (`calc(100vh - 200px)`, 520–900px), so the message box is visible without scrolling.
+- **Validation:**
+  - `pnpm typecheck` and `pnpm lint` pass.
+  - **Live test:** host `uidemo` went live; viewer `uidemo2` on the watch page sent "Hi from the audience!", which appeared in the stream manager. The host replied, and the viewer saw it. The stream was ended.
+  - Screenshots of the toolbar and the slow-mode menu (light). The dark screenshot was blocked by the login rate limit.
+- **Known limitations:** the chat message list itself (the shared `ChatPanel`, also used on the watch page) keeps its older look; it will be restyled with the watch page.
+
 ### 2026-12-23 — Creator Studio redesign, part 2: stream manager
 
 - **Type:** UI (web), feature (client only; no API changes) and bug fix

@@ -4318,8 +4318,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  height: calc(100vh - 32px);
+  height: calc(100vh - 200px);
   min-height: 520px;
+  max-height: 900px;
 }
 .sl-app .sl-mgr-chat {
   flex: 1;
@@ -4328,49 +4329,73 @@
   border-radius: var(--r-card);
 }
 .sl-mgr-chatctl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 2px 2px;
-}
-.sl-app .sl-mgr-chatctl button,
-.sl-mgr-chatctl-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 99px;
-  border: 1px solid var(--border-strong);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  min-height: 54px;
+  padding: 4px;
+  border-radius: var(--r-card);
   background: var(--card);
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--text-2);
+  border: 1px solid var(--border);
 }
-.sl-app .sl-mgr-chatctl button:hover {
-  background: var(--hover);
-}
-.sl-app .sl-mgr-chatctl .on {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--primary-ink);
-}
-.sl-app .sl-mgr-chatctl .on.warn {
-  background: var(--amber-soft);
-  border-color: var(--amber-soft);
-  color: var(--amber);
-}
-.sl-app .sl-mgr-chatctl-select {
-  margin: 0;
-  padding-right: 4px;
-}
-.sl-app .sl-mgr-chatctl-select select {
-  height: 28px;
+.sl-app .sl-mgr-chatctl button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 4px;
   border: 0;
-  outline: none;
+  border-radius: 9px;
   background: transparent;
   font: inherit;
-  color: inherit;
+  color: var(--text-muted);
+  text-align: center;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.sl-app .sl-mgr-chatctl button:hover:not(:disabled) {
+  background: var(--section);
+  color: var(--text);
+}
+.sl-mgr-chatctl button svg {
+  flex: none;
+}
+.sl-mgr-chatctl button > span {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.25;
+}
+.sl-mgr-chatctl button b {
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sl-mgr-chatctl button small {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.sl-app .sl-mgr-chatctl button.on {
+  background: var(--soft);
+  color: var(--text);
+}
+.sl-app .sl-mgr-chatctl button.on small {
+  color: var(--green);
+  font-weight: 500;
+}
+.sl-app .sl-mgr-chatctl button.on.warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.sl-app .sl-mgr-chatctl button.on.warn small {
+  color: var(--amber);
 }
 
 @media (max-width: 1240px) {
