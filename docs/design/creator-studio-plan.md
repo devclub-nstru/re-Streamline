@@ -52,7 +52,7 @@ monetisation, per-hour "best time to stream", retention curves.
 1. ✅ Shell (nav groups, Stream setup item, breadcrumb, live banner) and Dashboard.
 2. ✅ Streams list (+ duplicate) and Stream setup page.
 3. ✅ Create / edit stream form (restyle).
-4. Stream manager.
+4. ✅ Stream manager (devices, mic meter, live session stats, viewer and bitrate charts, quick edit, chat controls).
 5. Analytics (overview + detail, CSV export, trends).
 6. Recordings.
 7. Moderation (all tabs).

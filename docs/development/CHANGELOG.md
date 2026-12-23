@@ -14,6 +14,35 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — Creator Studio redesign, part 2: stream manager
+
+- **Type:** UI (web), feature (client only; no API changes) and bug fix
+- **Status:** Implemented. Checked with a real browser broadcast and screenshots. Branch `Shikhar/creator-studio`.
+- **Changes made in this task:**
+  - **`app/(platform)/studio/[id]/page.tsx`** (stream manager): new layout on the design-system patterns.
+    - **Unchanged:** the broadcast logic (WHIP publishing, auto-reconnect, tab takeover and the "replaced" check, screen + camera compositing and audio mix, the audio-only republish, OBS key rotation).
+    - **Header:** status, live clock, viewers, "Sharing your screen"; **Copy link**, Watch page, Go live / End stream.
+    - **Stage:** Webcam / Streaming software switch; the preview with a "Preview: only you see this" or "Live · time" tag, the viewer count, the mic, camera and screen controls, and Reconnect camera. Alerts are restyled.
+    - **New, working features:**
+      - **Camera and microphone pickers**, switchable while live through `replaceTrack` (no reconnect). Disabled during a screen share.
+      - **Mic level meter** on the preview (`MicMeter`, with its own render loop).
+      - **This broadcast:** watching now with a live viewer chart, peak, unique viewers and watch time, chat messages and chatters, new followers. Polls `GET /analytics/streams/:id` every 20 s while live.
+      - **Bitrate chart** in Stream health (the last 90 s of WebRTC stats) next to bitrate, frame rate, resolution, packet loss and the viewer qualities.
+      - **Quick edit:** title and category saved with `PATCH /streams/:id` without leaving the manager, also while live.
+      - **Chat controls** above the chat (`ChatControls`): chat on/off, slow mode (off/3/10/30/60 s), followers only, Shield Mode, using `/moderation/settings`.
+    - **Stream details:** description, tags and facts, with a link to the full edit form.
+    - **Encoder setup** (streaming software only) uses the new copy fields, with a link to Stream setup.
+  - **New `components/studio/manager.tsx`:** `MicMeter`, `useDeviceList`, `useHistory`, `QuickEdit`, `ChatControls`.
+  - **Bug fix in Stream setup** (`studio/setup/page.tsx`, from part 1): a new key was shown as the bare key, but OBS's stream-key field needs `username?user=publisher&pass=KEY` (as the stream manager uses). The field now shows that value, labelled "paste this into OBS".
+  - **`styles/design-system.css`:** `.sl-mgr-*` styles (the prefix avoids the old `.sl-sm`/`.sl-sm-clock` in `app.css`). Single column below 1240px, with `minmax(0, 1fr)` columns so the device pickers cannot widen the page. Two-column session tiles on phones; the breadcrumb shows only the page name on phones.
+- **Validation:**
+  - `pnpm typecheck` and `pnpm lint` (apps/web) pass; Prettier applied.
+  - **Real broadcast** (headless Chrome, fake camera) on "Friday Q&A with viewers": Go live; the session tiles, bitrate chart, 720p/20 fps and 720/480/360 qualities showed; Followers only on and off; quick edit changed the title (header updated) and changed it back; End stream showed Ended.
+  - **Screenshots:** offline, camera preview with the device pickers and mic meter, live, Streaming software in dark, and 390px mobile.
+  - **Fixed from the screenshots:** the page was wider than the screen on mobile (`1fr` grid columns); the chat-on icon.
+  - **Not checked:** switching between two real cameras (headless has one fake device), screen share (headless cannot pick a screen), the chat controls with viewers present.
+- **Known limitations:** the old stream-manager rules in `app.css` (`.sl-cr-*`, `.sl-cam-ph`, `.sl-sm-*`) are now unused (`.sl-cam-thumb`, `.sl-cam-screen` and `.sl-cr-chat` are still used); remove them in a cleanup.
+
 ### 2026-12-23 — Creator Studio redesign, part 1: shell, dashboard, streams, stream setup, stream form
 
 - **Type:** UI (web) and feature (client only; no API changes)

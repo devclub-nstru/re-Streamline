@@ -245,7 +245,11 @@ export default function StreamSetupPage() {
                   <span>
                     For your security it is shown only once. If you lose it, create another one.
                   </span>
-                  <CopyField label="Stream key" value={issued} secret />
+                  <CopyField
+                    label="Stream key (paste this into OBS)"
+                    value={`${user.username}?user=publisher&pass=${issued}`}
+                    secret
+                  />
                 </div>
               ) : info?.exists ? (
                 <div className="sl-copyfield">

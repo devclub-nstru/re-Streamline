@@ -3,14 +3,45 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Cable,
+  Check,
+  Copy,
+  ExternalLink,
+  Eye,
+  HeartPulse,
+  KeyRound,
+  Layers,
+  Link2,
+  MessageSquare,
+  Mic,
+  MicOff,
+  MonitorUp,
+  MonitorX,
+  Pencil,
+  Radio,
+  Square,
+  UserPlus,
+  Users,
+  Video,
+  VideoOff
+} from 'lucide-react';
 import type { StreamDTO, StreamKeyInfo } from '@streamline/types';
 import { api, ApiError } from '@/lib/api';
 import { WhipPublisher, type PublisherState, type PublisherStats } from '@/lib/whip';
 import { ScreenCompositor, canComposite } from '@/lib/compositor';
 import { useRequireSession } from '@/lib/session';
-import { Alert, StatusPill, formatViewers } from '@/components/app/ui';
-import { Icon } from '@/components/app/Icon';
+import { StatusPill, formatViewers } from '@/components/app/ui';
 import { ChatPanel } from '@/components/app/ChatPanel';
+import { Sparkline, minutesText } from '@/components/studio/kit';
+import {
+  ChatControls,
+  MicMeter,
+  QuickEdit,
+  useDeviceList,
+  useHistory
+} from '@/components/studio/manager';
 import { useConfirm } from '@/components/app/primitives';
 import { toast } from 'sonner';
 import { PageSkeleton } from '@/components/app/primitives';
@@ -491,28 +522,116 @@ export default function StudioPage() {
     toast.success('Copied to clipboard.');
   };
 
+  // ---- devices: pick a camera and microphone (switchable live, except while sharing) ----
+  const cams = useDeviceList('videoinput', hasCamera);
+  const mics = useDeviceList('audioinput', hasCamera);
+  const [camId, setCamId] = useState('');
+  const [micId, setMicId] = useState('');
+  useEffect(() => {
+    const media = mediaRef.current;
+    if (!hasCamera || !media) return;
+    setCamId(media.getVideoTracks()[0]?.getSettings().deviceId ?? '');
+    setMicId(media.getAudioTracks()[0]?.getSettings().deviceId ?? '');
+  }, [hasCamera]);
+  const switchDevice = async (kind: 'video' | 'audio', deviceId: string) => {
+    const media = mediaRef.current;
+    if (!media || sharing) return;
+    try {
+      const fresh = await navigator.mediaDevices.getUserMedia(
+        kind === 'video'
+          ? {
+              video: {
+                deviceId: { exact: deviceId },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 30 }
+              }
+            }
+          : {
+              audio: {
+                deviceId: { exact: deviceId },
+                echoCancellation: true,
+                noiseSuppression: true
+              }
+            }
+      );
+      const next = (kind === 'video' ? fresh.getVideoTracks() : fresh.getAudioTracks())[0];
+      if (!next) return;
+      next.enabled = kind === 'video' ? camOn : micOn;
+      const old = (kind === 'video' ? media.getVideoTracks() : media.getAudioTracks())[0];
+      // While live, swap the track viewers get without reconnecting.
+      if (pubState === 'connected') await publisherRef.current?.replaceTrack(next);
+      if (old) {
+        media.removeTrack(old);
+        old.stop();
+      }
+      media.addTrack(next);
+      if (kind === 'video') {
+        setCamId(deviceId);
+        if (videoRef.current) videoRef.current.srcObject = media;
+      } else setMicId(deviceId);
+      toast.success(kind === 'video' ? 'Camera switched' : 'Microphone switched');
+    } catch {
+      toast.error(
+        kind === 'video' ? 'Could not start that camera' : 'Could not start that microphone'
+      );
+    }
+  };
+
+  // ---- live charts and this broadcast's numbers ----
+  const isLive = stream?.status === 'LIVE';
+  const viewerHistory = useHistory(isLive ? stream?.viewerCount : null, isLive, 200);
+  const bitrateHistory = useHistory(stats?.bitrateKbps ?? null, pubState === 'connected', 90);
+  const sessionQ = useQuery({
+    queryKey: ['analytics', 'stream', id, 'live'],
+    queryFn: () => api.analytics.stream(id),
+    enabled: !!user && isLive,
+    refetchInterval: 20_000
+  });
+  const [linkCopied, setLinkCopied] = useState(false);
+  const copyWatchLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/watch/${id}`);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 1500);
+    } catch {
+      toast.error('Could not copy the link');
+    }
+  };
+
   if (loadError) {
     return (
-      <>
-        <Alert kind="error">{loadError}</Alert>
-        <Link href="/studio/streams" className="sl-btn">
-          Back to Studio
-        </Link>
-      </>
+      <div className="sl-sec-card sl-mgr-blocked">
+        <div className="sl-sec-empty">
+          <span className="sl-sec-empty-ic">
+            <Radio size={18} />
+          </span>
+          <b>{loadError}</b>
+          <Link href="/studio/streams" className="sl-btn sl-btn-sm">
+            Back to your streams
+          </Link>
+        </div>
+      </div>
     );
   }
   if (!user || !stream) return <PageSkeleton cards={0} />;
   if (!isOwner) {
     return (
-      <>
-        <Alert kind="error">You can only open the Studio for your own streams.</Alert>
-        <Link href={`/watch/${stream.id}`} className="sl-btn">
-          Go to the watch page
-        </Link>
-      </>
+      <div className="sl-sec-card sl-mgr-blocked">
+        <div className="sl-sec-empty">
+          <span className="sl-sec-empty-ic">
+            <Radio size={18} />
+          </span>
+          <b>You can only open the Studio for your own streams</b>
+          <Link href={`/watch/${stream.id}`} className="sl-btn sl-btn-sm">
+            Go to the watch page
+          </Link>
+        </div>
+      </div>
     );
   }
 
+  // OBS's "Stream key" field: the path plus the publisher credentials.
   const obsKey = `${user.username}?user=publisher&pass=${revealedKey ?? '<your-stream-key>'}`;
 
   const live = stream.status === 'LIVE';
@@ -525,7 +644,7 @@ export default function StudioPage() {
   // Overall health: browser → from WebRTC stats; OBS → whether the server receives video.
   const health: { label: string; tone: 'ok' | 'warn' | 'bad' | 'idle' } =
     live && stream.videoMissing
-      ? { label: 'Audio only — no video', tone: 'bad' }
+      ? { label: 'Audio only, no video', tone: 'bad' }
       : mode === 'obs'
         ? live
           ? { label: 'Receiving video', tone: 'ok' }
@@ -535,9 +654,9 @@ export default function StudioPage() {
         : pubState !== 'connected'
           ? { label: CONNECTION_LABEL[pubState], tone: pubState === 'failed' ? 'bad' : 'idle' }
           : stats?.lossRate != null && stats.lossRate > 0.05
-            ? { label: 'Poor — packet loss', tone: 'bad' }
+            ? { label: 'Poor: packet loss', tone: 'bad' }
             : stats?.bitrateKbps != null && stats.bitrateKbps < 800
-              ? { label: 'Fair — low bitrate', tone: 'warn' }
+              ? { label: 'Fair: low bitrate', tone: 'warn' }
               : { label: 'Excellent', tone: 'ok' };
 
   const language = (() => {
@@ -553,7 +672,6 @@ export default function StudioPage() {
   })();
 
   const facts: [string, string][] = [
-    ['Category', stream.category?.name ?? 'None'],
     [
       'Visibility',
       { PUBLIC: 'Public', UNLISTED: 'Unlisted', PRIVATE: 'Private' }[stream.visibility]
@@ -562,78 +680,77 @@ export default function StudioPage() {
     ['Audience', stream.isMature ? '18+ only' : 'Everyone'],
     ['Replay', stream.recordReplay ? 'Saved' : 'Off'],
     ['Paid promotion', stream.paidPromotion ? 'Disclosed' : 'No'],
-    ['Scheduled', stream.scheduledFor ? new Date(stream.scheduledFor).toLocaleString() : '—'],
     ['Last live', stream.startedAt ? new Date(stream.startedAt).toLocaleString() : 'Never']
   ];
 
-  const tiles = [
-    ['eye', 'Viewers', live ? formatViewers(stream.viewerCount) : '—'],
-    ['users', 'Peak viewers', formatViewers(stream.peakViewers)],
-    [
-      'layers',
-      'Bitrate',
-      stats?.bitrateKbps != null ? `${(stats.bitrateKbps / 1000).toFixed(1)} Mbps` : '—'
-    ],
-    ['film', 'Frame rate', stats?.fps != null ? `${Math.round(stats.fps)} fps` : '—'],
-    ['cam', 'Resolution', stats?.height ? `${stats.height}p` : '—'],
-    [
-      'wifiOff',
-      'Packet loss',
-      stats?.lossRate != null ? `${(stats.lossRate * 100).toFixed(1)}%` : '—'
-    ]
-  ] as const;
+  const session = sessionQ.data?.totals;
+  const healthTiles: [string, string][] = [
+    ['Bitrate', stats?.bitrateKbps != null ? `${(stats.bitrateKbps / 1000).toFixed(1)} Mbps` : '—'],
+    ['Frame rate', stats?.fps != null ? `${Math.round(stats.fps)} fps` : '—'],
+    ['Resolution', stats?.height ? `${stats.height}p` : '—'],
+    ['Packet loss', stats?.lossRate != null ? `${(stats.lossRate * 100).toFixed(1)}%` : '—']
+  ];
+  const micTrack = mediaRef.current?.getAudioTracks()[0] ?? null;
 
   return (
-    <div className="sl-cr">
-      {/* Compact header */}
-      <header className="sl-cr-head">
-        <div className="sl-cr-headline">
-          <div className="sl-row" style={{ gap: 8 }}>
+    <div className="sl-mgr">
+      <header className="sl-mgr-head">
+        <div className="sl-mgr-headline">
+          <div className="sl-mgr-status">
             <StatusPill status={stream.status} />
-            {live && <span className="sl-sm-clock">{clock}</span>}
+            {live && <span className="sl-mgr-clock">{clock}</span>}
             {live && (
-              <span className="sl-sm-viewers">
-                <Icon name="eye" size={14} /> {formatViewers(stream.viewerCount)} watching
+              <span className="sl-mgr-watching">
+                <Eye size={14} /> {formatViewers(stream.viewerCount)} watching
+              </span>
+            )}
+            {sharing && (
+              <span className="sl-mgr-watching">
+                <MonitorUp size={14} /> Sharing your screen
               </span>
             )}
           </div>
           <h1>{stream.title}</h1>
         </div>
-        <div className="sl-cr-actions">
-          <Link href={`/watch/${stream.id}`} target="_blank" className="sl-btn sl-btn-sm">
-            <Icon name="external" size={14} />
-            Watch page
-          </Link>
-          <Link href={`/studio/streams/${stream.id}/edit`} className="sl-btn sl-btn-sm">
-            Edit
+        <div className="sl-mgr-actions">
+          <button type="button" className="sl-btn" onClick={() => void copyWatchLink()}>
+            {linkCopied ? <Check size={15} /> : <Link2 size={15} />}
+            {linkCopied ? 'Copied' : 'Copy link'}
+          </button>
+          <Link href={`/watch/${stream.id}`} target="_blank" className="sl-btn">
+            <ExternalLink size={15} /> Watch page
           </Link>
           {broadcasting ? (
-            <button type="button" className="sl-cr-golive end" onClick={endStream} disabled={busy}>
-              <span className="sl-golive-square" />
+            <button type="button" className="sl-btn sl-mgr-end" onClick={endStream} disabled={busy}>
+              <Square size={13} fill="currentColor" />
               {busy ? 'Ending…' : 'End stream'}
             </button>
           ) : (
             <button
               type="button"
-              className="sl-cr-golive"
+              className="sl-btn sl-btn-live sl-mgr-golive"
               onClick={() => void goLive()}
               disabled={busy}
             >
-              <span className="sl-golive-dot" />
+              <Radio size={16} />
               {busy ? 'Starting…' : 'Go live'}
             </button>
           )}
         </div>
       </header>
 
-      {error && <Alert kind="error">{error}</Alert>}
+      {error && (
+        <div className="sl-mgr-alert bad" role="alert">
+          {error}
+        </div>
+      )}
       {conflict && (
-        <Alert kind="error">
+        <div className="sl-mgr-alert bad" role="alert">
           <span>
             {conflict === 'elsewhere'
               ? 'You are already live from another tab or device.'
               : 'You started broadcasting from another tab or device, so this one stopped.'}
-          </span>{' '}
+          </span>
           <button
             type="button"
             className="sl-btn sl-btn-sm"
@@ -642,291 +759,417 @@ export default function StudioPage() {
           >
             Take over here
           </button>
-        </Alert>
+        </div>
       )}
       {stream.videoMissing && stream.status === 'LIVE' && (
-        <Alert kind="error">
+        <div className="sl-mgr-alert bad" role="alert">
           {mode === 'browser'
             ? 'StreamLine is receiving your audio but not your video, so viewers see no picture. ' +
               (pubState === 'connected' && videoFixesRef.current < 2
                 ? 'Reconnecting your camera…'
                 : 'Check that no other app is using the camera, then press Reconnect.')
             : 'Your encoder is sending audio only. Check the video source in OBS (Settings → Output and your scene).'}
-        </Alert>
+        </div>
       )}
       {reconnectAttempt > 0 && (
-        <Alert kind="error">
+        <div className="sl-mgr-alert warn" role="status">
           {videoStalled ? 'Your browser stopped sending video.' : 'Connection lost.'} Reconnecting
           automatically (attempt {reconnectAttempt} of 5)… Viewers see “reconnecting” for up to 15
           seconds before the stream ends.
-        </Alert>
+        </div>
       )}
       {stream.reconnecting && reconnectAttempt === 0 && mode === 'obs' && (
-        <Alert kind="error">
+        <div className="sl-mgr-alert warn" role="status">
           The media server lost your encoder. Restart streaming in OBS within 15 seconds.
-        </Alert>
+        </div>
       )}
 
-      <div className="sl-cr-grid">
-        <div className="sl-cr-main">
-          {/* Row 1: preview + details (YouTube control room) */}
-          <section className="sl-panel sl-cr-top">
-            <div className="sl-cr-preview">
-              <div className="sl-cr-source">
-                <div className="sl-seg sl-seg-sm" role="tablist" aria-label="Broadcast source">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'browser'}
-                    className={mode === 'browser' ? 'on' : ''}
-                    onClick={() => setMode('browser')}
-                    disabled={broadcasting}
-                  >
-                    Webcam
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'obs'}
-                    className={mode === 'obs' ? 'on' : ''}
-                    onClick={() => setMode('obs')}
-                    disabled={broadcasting}
-                  >
-                    Streaming software
-                  </button>
-                </div>
+      <div className="sl-mgr-grid">
+        <div className="sl-mgr-main">
+          <section className="sl-sec" aria-label="Broadcast">
+            <div className="sl-mgr-stagebar">
+              <div
+                className="sl-lobby-seg sl-mgr-source"
+                role="tablist"
+                aria-label="Broadcast source"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'browser'}
+                  className={mode === 'browser' ? 'on' : ''}
+                  onClick={() => setMode('browser')}
+                  disabled={broadcasting}
+                >
+                  <Video size={14} /> Webcam
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'obs'}
+                  className={mode === 'obs' ? 'on' : ''}
+                  onClick={() => setMode('obs')}
+                  disabled={broadcasting}
+                >
+                  <Cable size={14} /> Streaming software
+                </button>
               </div>
-              {mode === 'browser' ? (
-                <div className="sl-cam sl-cr-cam">
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    muted
-                    playsInline
-                    className={sharing ? 'sl-cam-screen' : undefined}
-                    style={{ display: hasCamera ? 'block' : 'none' }}
-                  />
-                  {sharing && !composited && (
-                    <div className="sl-cam-thumb">
-                      <video ref={camThumbRef} autoPlay muted playsInline />
-                      <span>Only you see this</span>
-                    </div>
-                  )}
-                  {!hasCamera && (
-                    <div className="sl-cam-ph">
-                      <Icon name="cam" size={28} />
-                      <b>Camera preview</b>
+              {mode === 'browser' && hasCamera && (
+                <div className="sl-mgr-devices">
+                  <label>
+                    <Video size={14} />
+                    <select
+                      value={camId}
+                      onChange={(e) => void switchDevice('video', e.target.value)}
+                      disabled={sharing || cams.length < 2}
+                      aria-label="Camera"
+                      title={sharing ? 'Stop sharing your screen to switch cameras' : 'Camera'}
+                    >
+                      {cams.map((d, i) => (
+                        <option key={d.deviceId} value={d.deviceId}>
+                          {d.label || `Camera ${i + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <Mic size={14} />
+                    <select
+                      value={micId}
+                      onChange={(e) => void switchDevice('audio', e.target.value)}
+                      disabled={sharing || mics.length < 2}
+                      aria-label="Microphone"
+                      title={
+                        sharing ? 'Stop sharing your screen to switch microphones' : 'Microphone'
+                      }
+                    >
+                      {mics.map((d, i) => (
+                        <option key={d.deviceId} value={d.deviceId}>
+                          {d.label || `Microphone ${i + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {mode === 'browser' ? (
+              <div className="sl-mgr-stage">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className={sharing ? 'sl-cam-screen' : undefined}
+                  style={{ display: hasCamera ? 'block' : 'none' }}
+                />
+                {sharing && !composited && (
+                  <div className="sl-cam-thumb">
+                    <video ref={camThumbRef} autoPlay muted playsInline />
+                    <span>Only you see this</span>
+                  </div>
+                )}
+                {!hasCamera && (
+                  <div className="sl-mgr-stage-ph">
+                    <span className="sl-mgr-stage-ic">
+                      <Video size={22} />
+                    </span>
+                    <b>Preview your camera</b>
+                    <span>Check how you look and sound, then go live.</span>
+                    <button type="button" className="sl-btn sl-btn-primary" onClick={enableCamera}>
+                      <Video size={15} /> Enable camera
+                    </button>
+                  </div>
+                )}
+                {hasCamera && (
+                  <div className="sl-mgr-stage-top">
+                    {live ? (
+                      <span className="sl-mgr-tag live">
+                        <i /> Live · {clock}
+                      </span>
+                    ) : (
+                      <span className="sl-mgr-tag">Preview: only you see this</span>
+                    )}
+                    {live && (
+                      <span className="sl-mgr-tag">
+                        <Eye size={13} /> {formatViewers(stream.viewerCount)}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {hasCamera && (
+                  <div className="sl-mgr-stage-bottom">
+                    <MicMeter track={micTrack} muted={!micOn} />
+                    <div className="sl-mgr-ctl-row">
                       <button
                         type="button"
-                        className="sl-btn sl-btn-primary sl-btn-sm"
-                        onClick={enableCamera}
-                      >
-                        Enable camera
-                      </button>
-                    </div>
-                  )}
-                  {live && hasCamera && <span className="sl-cam-live">● LIVE</span>}
-                  {hasCamera && (
-                    <div className="sl-cam-bar">
-                      <button
-                        type="button"
-                        className={`sl-round ${micOn ? '' : 'off'}`}
+                        className={`sl-lobby-ctl ${micOn ? '' : 'off'}`}
                         onClick={() => toggleTrack('audio')}
                         aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
+                        title={micOn ? 'Mute microphone' : 'Unmute microphone'}
                       >
-                        <Icon name={micOn ? 'mic' : 'micOff'} />
+                        {micOn ? <Mic size={19} /> : <MicOff size={19} />}
                       </button>
                       <button
                         type="button"
-                        className={`sl-round ${camOn ? '' : 'off'}`}
+                        className={`sl-lobby-ctl ${camOn ? '' : 'off'}`}
                         onClick={() => toggleTrack('video')}
                         aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
+                        title={camOn ? 'Turn camera off' : 'Turn camera on'}
                       >
-                        <Icon name={camOn ? 'cam' : 'camOff'} />
+                        {camOn ? <Video size={19} /> : <VideoOff size={19} />}
                       </button>
                       {canShare && (
                         <button
                           type="button"
-                          className={`sl-round ${sharing ? 'on' : ''}`}
+                          className={`sl-lobby-ctl ${sharing ? 'active' : ''}`}
                           onClick={() => void (sharing ? stopShare() : startShare())}
                           aria-label={sharing ? 'Stop sharing your screen' : 'Share your screen'}
-                          title={sharing ? 'Stop sharing' : 'Share screen'}
+                          title={sharing ? 'Stop sharing' : 'Share your screen'}
                         >
-                          <Icon name={sharing ? 'screenOff' : 'screen'} />
+                          {sharing ? <MonitorX size={19} /> : <MonitorUp size={19} />}
                         </button>
                       )}
                     </div>
-                  )}
-                  {broadcasting && hasCamera && pubState !== 'connected' && (
-                    <button
-                      type="button"
-                      className="sl-btn sl-btn-sm sl-cam-reconnect"
-                      onClick={() => void goLive()}
-                      disabled={busy}
-                    >
-                      Reconnect
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="sl-cam sl-cr-cam sl-cr-encoder">
-                  <div className="sl-cam-ph">
-                    <Icon name="layers" size={28} />
-                    <b>
-                      {!live
-                        ? 'Waiting for your encoder'
-                        : stream.videoMissing
-                          ? 'Receiving audio only from your encoder'
-                          : 'Receiving video from your encoder'}
-                    </b>
-                    <span>Server and stream key are below.</span>
+                    <span />
                   </div>
-                  {live && <span className="sl-cam-live">● LIVE</span>}
-                </div>
-              )}
-              {mode === 'browser' && sharing && (
-                <p className="sl-cr-note" role="status">
-                  <Icon name="screen" size={15} />
-                  <span>
-                    {composited
-                      ? `Viewers see your screen with your camera in the corner${shareAudio ? ', and hear its sound with your mic' : ''}. It keeps going while you use other apps or tabs.`
-                      : `Viewers see your screen${shareAudio ? ' and hear its sound with your mic' : ''}. This browser can't add your camera on top; use Chrome or Edge for that.`}
-                  </span>
-                </p>
-              )}
-            </div>
-
-            <div className="sl-cr-details">
-              <div className="sl-cr-details-head">
-                <span>Stream details</span>
-                <Link href={`/studio/streams/${stream.id}/edit`} className="sl-link">
-                  Edit
-                </Link>
+                )}
+                {broadcasting && hasCamera && pubState !== 'connected' && (
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-sm sl-mgr-reconnect"
+                    onClick={() => void goLive()}
+                    disabled={busy}
+                  >
+                    Reconnect camera
+                  </button>
+                )}
               </div>
-              <b className="sl-cr-title">{stream.title}</b>
-              <p className="sl-cr-desc">{stream.description || 'No description.'}</p>
-              {stream.tags.length > 0 && (
-                <div className="sl-row" style={{ gap: 6 }}>
-                  {stream.tags.slice(0, 6).map((t) => (
-                    <span key={t} className="sl-tag-chip">
-                      #{t}
+            ) : (
+              <div className="sl-mgr-stage encoder">
+                <div className="sl-mgr-stage-ph">
+                  <span className="sl-mgr-stage-ic">
+                    <Layers size={22} />
+                  </span>
+                  <b>
+                    {!live
+                      ? stream.status === 'STARTING'
+                        ? 'Waiting for your encoder…'
+                        : 'Press Go live, then Start Streaming in OBS'
+                      : stream.videoMissing
+                        ? 'Receiving audio only from your encoder'
+                        : 'Receiving video from your encoder'}
+                  </b>
+                  <span>Your server URL and stream key are below.</span>
+                </div>
+                {live && (
+                  <div className="sl-mgr-stage-top">
+                    <span className="sl-mgr-tag live">
+                      <i /> Live · {clock}
                     </span>
-                  ))}
-                </div>
-              )}
-            </div>
-            <dl className="sl-cr-facts">
-              {facts.map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          {/* Row 2: stream health — the priority */}
-          <section className="sl-panel">
-            <div className="sl-panel-head">
-              <h2>Stream health</h2>
-              <span className={`sl-health-pill ${health.tone}`}>{health.label}</span>
-            </div>
-            <div className="sl-cr-health">
-              {tiles.map(([icon, label, value]) => (
-                <div key={label} className="sl-cr-tile">
-                  <span className="sl-cr-tile-top">
-                    <Icon name={icon} size={15} />
-                    {label}
-                  </span>
-                  <b>{value}</b>
-                </div>
-              ))}
-            </div>
-            <div className="sl-quality-row">
-              <span>Viewer qualities</span>
-              {live && !stream.qualities.includes('source') ? (
-                stream.qualities.map((q) => (
-                  <span key={q} className="sl-quality-chip">
-                    {q}
-                  </span>
-                ))
-              ) : (
-                <span className="sl-muted">
-                  {live
-                    ? 'Single quality — adaptive versions starting…'
-                    : 'Available once you are live'}
-                </span>
-              )}
-            </div>
-          </section>
-
-          {/* Encoder setup: only for streaming software */}
-          {mode === 'obs' && (
-            <section className="sl-panel">
-              <div className="sl-panel-head">
-                <h2>Encoder setup</h2>
-                <span className="sl-muted">OBS, Streamlabs, vMix…</span>
+                  </div>
+                )}
               </div>
-              <div className="sl-cr-obs">
-                <div className="sl-field">
-                  <label className="sl-label">Server URL</label>
-                  <div className="sl-copy">
+            )}
+            {mode === 'browser' && sharing && (
+              <p className="sl-mgr-note" role="status">
+                <MonitorUp size={15} />
+                <span>
+                  {composited
+                    ? `Viewers see your screen with your camera in the corner${shareAudio ? ', and hear its sound with your mic' : ''}. It keeps going while you use other apps or tabs.`
+                    : `Viewers see your screen${shareAudio ? ' and hear its sound with your mic' : ''}. This browser can't add your camera on top; use Chrome or Edge for that.`}
+                </span>
+              </p>
+            )}
+
+            <div className="sl-sec-body sl-cols-4 sl-mgr-session">
+              <div className="sl-stile">
+                <div className="sl-stile-label">
+                  <Eye size={15} /> Watching now
+                </div>
+                <div className="sl-stile-value">
+                  {live ? formatViewers(stream.viewerCount) : '—'}
+                </div>
+                <div className="sl-stile-foot">
+                  {live ? `Peak ${formatViewers(stream.peakViewers)}` : 'Once you are live'}
+                </div>
+                {viewerHistory.length > 1 && <Sparkline values={viewerHistory} />}
+              </div>
+              <div className="sl-stile">
+                <div className="sl-stile-label">
+                  <Users size={15} /> Unique viewers
+                </div>
+                <div className="sl-stile-value">{session ? session.uniqueViewers : '—'}</div>
+                <div className="sl-stile-foot">
+                  {session ? `${minutesText(session.viewerMinutes)} watched` : 'This broadcast'}
+                </div>
+              </div>
+              <div className="sl-stile">
+                <div className="sl-stile-label">
+                  <MessageSquare size={15} /> Chat messages
+                </div>
+                <div className="sl-stile-value">{session ? session.chatMessages : '—'}</div>
+                <div className="sl-stile-foot">
+                  {session
+                    ? `${session.chatters} chatter${session.chatters === 1 ? '' : 's'}`
+                    : 'This broadcast'}
+                </div>
+              </div>
+              <div className="sl-stile">
+                <div className="sl-stile-label">
+                  <UserPlus size={15} /> New followers
+                </div>
+                <div className="sl-stile-value">{session ? `+${session.newFollowers}` : '—'}</div>
+                <div className="sl-stile-foot">This broadcast</div>
+              </div>
+            </div>
+          </section>
+
+          <section className="sl-sec" aria-labelledby="sm-health">
+            <h2 className="sl-sec-head" id="sm-health">
+              <HeartPulse size={16} /> Stream health
+              <span className={`sl-mgr-health ${health.tone}`}>
+                <i /> {health.label}
+              </span>
+            </h2>
+            <div className="sl-sec-card sl-mgr-healthcard">
+              <dl className="sl-mgr-health-tiles">
+                {healthTiles.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {bitrateHistory.length > 1 && (
+                <div className="sl-mgr-bitrate">
+                  <span>Bitrate, last {Math.round(bitrateHistory.length)} s</span>
+                  <Sparkline values={bitrateHistory} height={44} />
+                </div>
+              )}
+              <div className="sl-mgr-qualities">
+                <span>Viewer qualities</span>
+                {live && !stream.qualities.includes('source') ? (
+                  stream.qualities.map((q) => (
+                    <span key={q} className="sl-mgr-chip">
+                      {q}
+                    </span>
+                  ))
+                ) : (
+                  <span className="sl-muted">
+                    {live
+                      ? 'Single quality, adaptive versions starting…'
+                      : 'Available once you are live'}
+                  </span>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {mode === 'obs' && (
+            <section className="sl-sec" aria-labelledby="sm-encoder">
+              <h2 className="sl-sec-head" id="sm-encoder">
+                <KeyRound size={16} /> Encoder setup
+                <span className="sl-sec-head-link">
+                  <Link href="/studio/setup">Recommended settings</Link>
+                </span>
+              </h2>
+              <div className="sl-sec-card sl-keycard">
+                <div className="sl-copyfield">
+                  <span className="sl-copyfield-label">Server URL</span>
+                  <div className="sl-copyfield-box">
                     <code>{`${RTMP_BASE}/live`}</code>
                     <button
                       type="button"
-                      className="sl-btn"
+                      className="sl-btn sl-btn-sm"
                       onClick={() => copy(`${RTMP_BASE}/live`)}
                       aria-label="Copy server"
                     >
-                      <Icon name="copy" size={15} />
+                      <Copy size={14} /> Copy
                     </button>
                   </div>
                 </div>
-                <div className="sl-field">
-                  <label className="sl-label">Stream key</label>
+                <div className="sl-copyfield">
+                  <span className="sl-copyfield-label">Stream key</span>
                   {revealedKey ? (
-                    <div className="sl-copy">
+                    <div className="sl-copyfield-box">
                       <code>{obsKey}</code>
                       <button
                         type="button"
-                        className="sl-btn"
+                        className="sl-btn sl-btn-sm"
                         onClick={() => copy(obsKey)}
                         aria-label="Copy stream key"
                       >
-                        <Icon name="copy" size={15} />
+                        <Copy size={14} /> Copy
                       </button>
                     </div>
                   ) : (
-                    <div className="sl-obs-key">
-                      <span>
-                        {keyInfo?.exists ? (
-                          <>
-                            Key set (<code>{keyInfo.prefix}…</code>). Shown only once — generate a
-                            new one to see it.
-                          </>
-                        ) : (
-                          'No stream key yet.'
-                        )}
-                      </span>
+                    <div className="sl-copyfield-box">
+                      <code>
+                        {keyInfo?.exists
+                          ? `${keyInfo.prefix}${'•'.repeat(16)}`
+                          : 'No stream key yet'}
+                      </code>
                       <button type="button" className="sl-btn sl-btn-sm" onClick={rotateKey}>
-                        <Icon name="key" size={15} />
-                        {keyInfo?.exists ? 'New key' : 'Generate key'}
+                        <KeyRound size={14} />
+                        {keyInfo?.exists ? 'Create new key' : 'Create key'}
                       </button>
                     </div>
                   )}
                 </div>
+                <div className="sl-keyfoot">
+                  <span>
+                    In OBS: Settings → Stream → Custom, paste both, press <b>Go live</b> here, then{' '}
+                    <b>Start Streaming</b>.
+                  </span>
+                </div>
               </div>
-              <p className="sl-field-hint" style={{ margin: 0 }}>
-                In OBS: Settings → Stream → Custom, paste both, press <b>Go live</b> here, then{' '}
-                <b>Start Streaming</b>. Recommended 720p/1080p, 30 fps, 2–6 Mbps, keyframe 2 s.
-              </p>
             </section>
           )}
+
+          <section className="sl-sec" aria-labelledby="sm-details">
+            <h2 className="sl-sec-head" id="sm-details">
+              <Pencil size={16} /> Stream details
+              <span className="sl-sec-head-link">
+                <Link href={`/studio/streams/${stream.id}/edit`}>Edit all details</Link>
+              </span>
+            </h2>
+            <div className="sl-sec-card sl-mgr-details">
+              <QuickEdit stream={stream} onSaved={setStream} />
+              <div className="sl-mgr-desc">
+                <p>{stream.description || 'No description yet.'}</p>
+                {stream.tags.length > 0 && (
+                  <div className="sl-mgr-tags">
+                    {stream.tags.slice(0, 8).map((t) => (
+                      <span key={t} className="sl-mgr-chip">
+                        #{t}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <dl className="sl-mgr-facts">
+                {facts.map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </section>
         </div>
 
-        {/* Live chat column (YouTube-style) */}
-        <aside className="sl-cr-side">
-          <ChatPanel streamId={stream.id} open={broadcasting} className="sl-cr-chat" />
+        <aside className="sl-mgr-side">
+          <section className="sl-sec sl-mgr-chatsec" aria-label="Live chat">
+            <ChatControls />
+            <ChatPanel
+              streamId={stream.id}
+              open={broadcasting}
+              className="sl-cr-chat sl-mgr-chat"
+            />
+          </section>
         </aside>
       </div>
     </div>
