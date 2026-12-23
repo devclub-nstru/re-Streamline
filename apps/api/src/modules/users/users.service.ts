@@ -41,6 +41,7 @@ export class UsersService {
       userId: user.id,
       status: 'READY' as const,
       published: true,
+      takenDownAt: null,
       stream: { visibility: 'PUBLIC' as const }
     };
     const [replays, views, likes, streamed, cats] = await Promise.all([
@@ -126,7 +127,12 @@ export class UsersService {
     const rows = await prisma.recordingLike.findMany({
       where: {
         userId: user.id,
-        recording: { status: 'READY', published: true, stream: { visibility: { not: 'PRIVATE' } } }
+        recording: {
+          status: 'READY',
+          published: true,
+          takenDownAt: null,
+          stream: { visibility: { not: 'PRIVATE' } }
+        }
       },
       orderBy: { createdAt: 'desc' },
       take: Math.min(Math.max(limit, 1), 60),

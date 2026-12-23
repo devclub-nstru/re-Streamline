@@ -15,6 +15,11 @@ const DEFAULTS: PlatformSettingsDTO = {
   grievanceOfficer: null,
   grievanceEmail: null,
   minimumAge: 13,
+  streamingEnabled: true,
+  meetingsEnabled: true,
+  replaysEnabled: true,
+  requireVerifiedEmailToLive: false,
+  maxLiveMeetingsPerHost: 3,
   updatedAt: null,
   updatedBy: null
 };
@@ -51,6 +56,11 @@ export async function getPlatformSettings(fresh = false): Promise<PlatformSettin
         grievanceOfficer: row.grievanceOfficer,
         grievanceEmail: row.grievanceEmail,
         minimumAge: row.minimumAge,
+        streamingEnabled: row.streamingEnabled,
+        meetingsEnabled: row.meetingsEnabled,
+        replaysEnabled: row.replaysEnabled,
+        requireVerifiedEmailToLive: row.requireVerifiedEmailToLive,
+        maxLiveMeetingsPerHost: row.maxLiveMeetingsPerHost,
         updatedAt: row.updatedAt.toISOString(),
         updatedBy
       }
@@ -80,6 +90,12 @@ export function toPlatformStatus(s: PlatformSettingsDTO): PlatformStatus {
     announcement: showAnnouncement
       ? { text: s.announcement!, tone: s.announcementTone, link: s.announcementLink }
       : null,
+    features: {
+      streaming: s.streamingEnabled,
+      meetings: s.meetingsEnabled,
+      replays: s.replaysEnabled,
+      verifiedEmailToLive: s.requireVerifiedEmailToLive
+    },
     legal: {
       operatorName: s.operatorName || 'the StreamLine operator',
       contactEmail: s.contactEmail,

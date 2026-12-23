@@ -468,24 +468,7 @@ export class AccountService {
     if (!(await verifyPassword(user.passwordHash, password))) {
       throw new StreamError(400, 'WRONG_PASSWORD', 'Your password is incorrect');
     }
-    const [recordings, streams] = await Promise.all([
-      prisma.recording.findMany({ where: { userId }, select: { id: true } }),
-      prisma.stream.findMany({
-        where: { userId, thumbnailKey: { not: null } },
-        select: { thumbnailKey: true }
-      })
-    ]);
-    // Cascades to streams, chat, follows, recordings, history, notes and so on.
-    await prisma.user.delete({ where: { id: userId } });
-    // Best effort: files in object storage.
-    const keys = [user.avatarKey, user.bannerKey, ...streams.map((s) => s.thumbnailKey)].filter(
-      (k): k is string => !!k
-    );
-    await Promise.all(keys.map((k) => deleteObject(k).catch(() => undefined)));
-    for (const r of recordings) {
-      await deletePrefix(`recordings/${r.id}/`).catch(() => undefined);
-      await deleteObject(`thumbnails/rec-${r.id}.jpg`).catch(() => undefined);
-    }
+    await purgeAccount(user);
   }
 
   async setAvatar(userId: string, body: Uint8Array): Promise<SafeUser> {
@@ -529,6 +512,36 @@ export class AccountService {
     const user = await prisma.user.update({ where: { id: userId }, data: { avatarKey: null } });
     if (before.avatarKey) await deleteObject(before.avatarKey).catch(() => undefined);
     return toSafeUser(user);
+  }
+}
+
+/**
+ * Deletes an account and everything it owns (database cascades), then its files in object
+ * storage (best effort). Used by self-service deletion and by staff.
+ */
+export async function purgeAccount(user: {
+  id: string;
+  avatarKey: string | null;
+  bannerKey: string | null;
+}): Promise<void> {
+  const userId = user.id;
+  const [recordings, streams] = await Promise.all([
+    prisma.recording.findMany({ where: { userId }, select: { id: true } }),
+    prisma.stream.findMany({
+      where: { userId, thumbnailKey: { not: null } },
+      select: { thumbnailKey: true }
+    })
+  ]);
+  // Cascades to streams, chat, follows, recordings, history, notes and so on.
+  await prisma.user.delete({ where: { id: userId } });
+  // Best effort: files in object storage.
+  const keys = [user.avatarKey, user.bannerKey, ...streams.map((s) => s.thumbnailKey)].filter(
+    (k): k is string => !!k
+  );
+  await Promise.all(keys.map((k) => deleteObject(k).catch(() => undefined)));
+  for (const r of recordings) {
+    await deletePrefix(`recordings/${r.id}/`).catch(() => undefined);
+    await deleteObject(`thumbnails/rec-${r.id}.jpg`).catch(() => undefined);
   }
 }
 

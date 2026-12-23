@@ -46,6 +46,10 @@ import type {
   NotificationListResponse,
   AdminOverview,
   AdminCategoryDTO,
+  AdminMeetingDTO,
+  AdminNoteDTO,
+  AdminRecordingPage,
+  ProfileResetField,
   StaffListResponse,
   StaffRole,
   UserRole,
@@ -793,6 +797,58 @@ export const api = {
       ).data.revoked,
     verifyEmail: async (id: string) => {
       await api.post(`/admin/users/${id}/verify-email`);
+    },
+    resetProfile: async (
+      id: string,
+      input: { fields: ProfileResetField[]; category: PlatformReasonCategory; reason?: string }
+    ) => {
+      await api.post(`/admin/users/${id}/reset-profile`, input);
+    },
+    revokeStreamKey: async (id: string) => {
+      await api.post(`/admin/users/${id}/revoke-stream-key`);
+    },
+    sendPasswordReset: async (id: string) => {
+      await api.post(`/admin/users/${id}/password-reset`);
+    },
+    deleteUser: async (id: string, confirm: string, reason?: string) => {
+      await api.post(`/admin/users/${id}/delete`, { confirm, reason });
+    },
+    addNote: async (id: string, body: string) =>
+      (
+        await api.post<{ success: true; data: { note: AdminNoteDTO } }>(
+          `/admin/users/${id}/notes`,
+          { body }
+        )
+      ).data.note,
+    deleteNote: async (id: string) => {
+      await api.delete(`/admin/notes/${id}`);
+    },
+    recordings: async (q: Record<string, string | number | undefined> = {}) =>
+      (await api.get<{ success: true; data: AdminRecordingPage }>(`/admin/recordings${qs(q)}`))
+        .data,
+    takedownRecording: async (
+      id: string,
+      input: { category: PlatformReasonCategory; reason?: string }
+    ) => {
+      await api.post(`/admin/recordings/${id}/takedown`, input);
+    },
+    restoreRecording: async (id: string) => {
+      await api.post(`/admin/recordings/${id}/restore`);
+    },
+    deleteRecording: async (id: string, reason?: string) => {
+      await api.post(`/admin/recordings/${id}/delete`, reason ? { reason } : {});
+    },
+    meetings: async (status: 'live' | 'ended', q?: string) =>
+      (
+        await api.get<{ success: true; data: { meetings: AdminMeetingDTO[] } }>(
+          `/admin/meetings${qs({ status, q })}`
+        )
+      ).data.meetings,
+    endMeeting: async (
+      id: string,
+      input: { category: PlatformReasonCategory; reason?: string }
+    ) => {
+      await api.post(`/admin/meetings/${id}/end`, input);
     },
     liveStreams: async () =>
       (await api.get<{ success: true; data: { streams: StreamDTO[] } }>('/admin/streams')).data

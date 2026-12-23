@@ -5,6 +5,8 @@ import { config } from '../../config/env.js';
 import { liveThumbnailKey, signedLivePath } from '../../lib/mediaSign.js';
 import { mediaMtx } from '../media/mediamtx.client.js';
 import { imageUrl } from '../../lib/user.js';
+import { getPlatformSettings } from '../../lib/platform.js';
+import { isStaff } from '@streamline/types';
 import { imageType } from '../../lib/image.js';
 import { deleteObject, putObject } from '../../lib/storage.js';
 import { getLadderStates, type LadderState } from '../media/ladder.state.js';
@@ -341,10 +343,29 @@ export class StreamsService {
 
     const user = await prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { username: true }
+      select: { username: true, role: true, emailVerifiedAt: true }
     });
     const path = `live/${user.username}`;
     const armed = stream.status === 'STARTING' || stream.status === 'LIVE';
+
+    // Platform switches apply to new broadcasts; one already running may reconnect. Staff are exempt.
+    if (!armed && !isStaff(user.role)) {
+      const settings = await getPlatformSettings();
+      if (!settings.streamingEnabled) {
+        throw new StreamError(
+          403,
+          'STREAMING_PAUSED',
+          'Going live is paused on StreamLine right now. Please try again later.'
+        );
+      }
+      if (settings.requireVerifiedEmailToLive && !user.emailVerifiedAt) {
+        throw new StreamError(
+          403,
+          'EMAIL_NOT_VERIFIED',
+          'Confirm your email address before going live. Check your inbox or resend the link in Settings.'
+        );
+      }
+    }
 
     // Publish sessions: one tab/device owns a broadcast. A tab may always resume its own
     // session (reconnect, page reload); another tab must ask to take over, and a replaced tab

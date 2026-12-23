@@ -17,7 +17,11 @@ import {
   ThumbsUp,
   Users
 } from 'lucide-react';
-import type { RecordingDTO, RecordingViewerState } from '@streamline/types';
+import {
+  PLATFORM_REASON_LABELS,
+  type RecordingDTO,
+  type RecordingViewerState
+} from '@streamline/types';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { languageName } from '@/lib/language';
@@ -461,6 +465,15 @@ function Vod() {
 
   const info = (
     <div className="sl-vod-info">
+      {rec.takedown && (
+        <div className="sl-banner sl-vod-takedown" role="status">
+          <span style={{ flex: 1 }}>
+            <b>StreamLine removed this replay.</b> Only you can see it. Reason:{' '}
+            {PLATFORM_REASON_LABELS[rec.takedown.category ?? 'other']}
+            {rec.takedown.reason ? ` — “${rec.takedown.reason}”` : ''}.
+          </span>
+        </div>
+      )}
       <h1 className="sl-vod-title">{rec.title}</h1>
       <div className="sl-vod-bar">
         <div className="sl-vod-channel">

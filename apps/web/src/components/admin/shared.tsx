@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   PLATFORM_REASON_CATEGORIES,
   PLATFORM_REASON_LABELS,
@@ -132,15 +132,53 @@ export function describeAudit(e: {
       return { text: `renamed category “${String(d.from ?? '')}” to “${t}”`, detail: null };
     case 'category.delete':
       return { text: `deleted category “${t}”`, detail: null };
+    case 'recording.takedown':
+      return {
+        text: `removed the replay “${t}”${d.creator ? ` by ${String(d.creator)}` : ''}`,
+        detail: reasonText(d) || null
+      };
+    case 'recording.restore':
+      return { text: `restored the replay “${t}”`, detail: null };
+    case 'recording.delete':
+      return {
+        text: `permanently deleted the replay “${t}”${d.creator ? ` by ${String(d.creator)}` : ''}`,
+        detail: d.reason ? `“${String(d.reason)}”` : null
+      };
+    case 'meeting.end':
+      return {
+        text: `ended the meeting “${t}”${d.host ? ` hosted by ${String(d.host)}` : ''}`,
+        detail: reasonText(d) || null
+      };
+    case 'user.profile_reset':
+      return {
+        text: `cleared ${t ? `${t}'s ` : ''}${Array.isArray(d.fields) ? (d.fields as string[]).join(', ').toLowerCase() : 'profile'}`,
+        detail: reasonText(d) || null
+      };
+    case 'user.stream_key_revoke':
+      return { text: `revoked ${t ? `${t}'s` : 'the'} stream key`, detail: null };
+    case 'user.password_reset':
+      return { text: `sent ${t || 'them'} a password reset link`, detail: null };
+    case 'user.note':
+      return { text: `added a staff note${t ? ` on ${t}` : ''}`, detail: null };
+    case 'user.delete':
+      return {
+        text: `deleted the account ${t}`,
+        detail: d.reason ? `“${String(d.reason)}”` : null
+      };
     default:
       return { text: `${e.action} ${t}`, detail: null };
   }
 }
 
 export function auditTone(action: string): 'bad' | 'ok' | 'warn' | 'info' {
-  if (/suspend$|stream\.end|message\.delete|appeal\.deny|dismiss/.test(action)) return 'bad';
-  if (/unsuspend|appeal\.approve|resolve|verify/.test(action)) return 'ok';
-  if (/settings|staff|priority|sessions/.test(action)) return 'warn';
+  if (
+    /suspend$|stream\.end|message\.delete|appeal\.deny|dismiss|takedown|recording\.delete|meeting\.end|user\.delete|profile_reset/.test(
+      action
+    )
+  )
+    return 'bad';
+  if (/unsuspend|appeal\.approve|resolve|verify|restore/.test(action)) return 'ok';
+  if (/settings|staff|priority|sessions|stream_key|password_reset/.test(action)) return 'warn';
   return 'info';
 }
 
@@ -360,6 +398,96 @@ export function NoteDialog({
             type="submit"
             className={`sl-btn ${danger ? 'sl-btn-danger-solid' : 'sl-btn-primary'}`}
             disabled={busy}
+          >
+            {busy ? 'Working…' : confirmLabel}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * A platform action with a stated ground (takedowns, ending a meeting, clearing profile
+ * fields). The affected person is told the reason, so a category is required.
+ */
+export function ReasonDialog({
+  title,
+  description,
+  confirmLabel,
+  initialCategory = 'other',
+  danger = true,
+  children,
+  canSubmit = true,
+  onSubmit,
+  onClose
+}: {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  initialCategory?: PlatformReasonCategory;
+  danger?: boolean;
+  /** Extra fields above the reason (e.g. which profile fields to clear). */
+  children?: ReactNode;
+  canSubmit?: boolean;
+  onSubmit: (input: { category: PlatformReasonCategory; reason?: string }) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const [category, setCategory] = useState<PlatformReasonCategory>(initialCategory);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={title}
+      description={description}
+      width={480}
+    >
+      <form
+        className="sl-modact"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          const ok = await onSubmit({ category, reason: reason.trim() || undefined });
+          setBusy(false);
+          if (ok) onClose();
+        }}
+      >
+        {children}
+        <label className="sl-field">
+          <span>Reason</span>
+          <select
+            className="sl-input"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as PlatformReasonCategory)}
+          >
+            {PLATFORM_REASON_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {PLATFORM_REASON_LABELS[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="sl-field">
+          <span>Note to them (optional)</span>
+          <textarea
+            className="sl-input"
+            rows={3}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Explain what happened. This is sent to them."
+          />
+        </label>
+        <div className="sl-row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="sl-btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={`sl-btn ${danger ? 'sl-btn-danger-solid' : 'sl-btn-primary'}`}
+            disabled={busy || !canSubmit}
           >
             {busy ? 'Working…' : confirmLabel}
           </button>

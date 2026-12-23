@@ -3,6 +3,7 @@ import { mergePreferences } from '@streamline/types';
 import type {
   ChatReplayPage,
   ChatRole,
+  PlatformReasonCategory,
   RecordingDTO,
   RecordingListResponse,
   RecordingViewerState
@@ -12,6 +13,7 @@ import type { ListRecordingsQuery, RecordingCompleteInput } from '@streamline/va
 import { config } from '../../config/env.js';
 import { deleteObject, deletePrefix } from '../../lib/storage.js';
 import { imageUrl } from '../../lib/user.js';
+import { getPlatformSettings } from '../../lib/platform.js';
 import { signedVodPath } from '../../lib/mediaSign.js';
 import { StreamError } from '../streams/streams.service.js';
 import { reportError } from '../../lib/monitoring.js';
@@ -40,7 +42,7 @@ type Row = Prisma.RecordingGetPayload<{ include: typeof recordingInclude }>;
 /** Recordings of PUBLIC/UNLISTED streams are viewable when published; owners see everything. */
 const canView = (r: Row, viewerId?: string) =>
   r.userId === viewerId ||
-  (r.published && r.status === 'READY' && r.stream.visibility !== 'PRIVATE');
+  (r.published && !r.takenDownAt && r.status === 'READY' && r.stream.visibility !== 'PRIVATE');
 
 export function toRecordingDTO(r: Row): RecordingDTO {
   return {
@@ -69,7 +71,14 @@ export function toRecordingDTO(r: Row): RecordingDTO {
     language: r.stream.language,
     viewCount: r.viewCount,
     likeCount: r._count.likes,
-    peakViewers: r.stream.peakViewers
+    peakViewers: r.stream.peakViewers,
+    takedown: r.takenDownAt
+      ? {
+          at: r.takenDownAt.toISOString(),
+          category: (r.takedownCategory as PlatformReasonCategory | null) ?? null,
+          reason: r.takedownReason
+        }
+      : null
   };
 }
 
@@ -79,6 +88,7 @@ export class RecordingsService {
     const where: Prisma.RecordingWhereInput = {
       status: 'READY',
       published: true,
+      takenDownAt: null,
       stream: {
         visibility: 'PUBLIC',
         ...(query.category ? { category: { slug: query.category } } : {}),
@@ -307,7 +317,14 @@ export class RecordingsService {
   }
 
   async setPublished(id: string, userId: string, published: boolean): Promise<RecordingDTO> {
-    await this.owned(id, userId);
+    const own = await this.owned(id, userId);
+    if (published && own.takenDownAt) {
+      throw new StreamError(
+        403,
+        'TAKEN_DOWN',
+        'StreamLine removed this replay, so it cannot be published again.'
+      );
+    }
     const row = await prisma.recording.update({
       where: { id },
       data: { published },
@@ -338,6 +355,8 @@ export class RecordingsService {
     });
     // No live broadcast, or the creator turned replays off for this stream.
     if (!stream || !stream.recordReplay) return null;
+    // Staff paused replays platform-wide.
+    if (!(await getPlatformSettings()).replaysEnabled) return null;
     const existing = await prisma.recording.findFirst({
       where: { streamId: stream.id, status: 'RECORDING' },
       orderBy: { createdAt: 'desc' }

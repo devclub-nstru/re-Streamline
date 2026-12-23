@@ -1,5 +1,11 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
+  adminDeleteUserSchema,
+  adminMeetingsQuerySchema,
+  adminNoteSchema,
+  adminRecordingsQuerySchema,
+  profileResetSchema,
+  takedownSchema,
   adminUsersQuerySchema,
   appealResolveSchema,
   auditQuerySchema,
@@ -22,6 +28,7 @@ import { createRateLimiter } from '../../middleware/rateLimit.js';
 import { StreamError } from '../streams/streams.service.js';
 import { reportsService } from '../reports/reports.service.js';
 import { adminService as svc } from './admin.service.js';
+import { adminControls as ctl } from './admin.controls.js';
 import { reportError } from '../../lib/monitoring.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -211,6 +218,86 @@ export function createAdminRouter(): Router {
   router.post(
     '/users/:id/verify-email',
     wrap((req) => svc.verifyEmail(req.user!, req.params.id))
+  );
+
+  // Account controls
+  router.post(
+    '/users/:id/reset-profile',
+    wrap((req) =>
+      ctl.resetProfile(req.user!, req.params.id, validate(profileResetSchema, req.body))
+    )
+  );
+  router.post(
+    '/users/:id/revoke-stream-key',
+    wrap((req) => ctl.revokeStreamKey(req.user!, req.params.id))
+  );
+  router.post(
+    '/users/:id/password-reset',
+    wrap((req) => ctl.sendPasswordReset(req.user!, req.params.id))
+  );
+  router.post(
+    '/users/:id/delete',
+    requireSuperAdmin,
+    wrap((req) => {
+      const input = validate(adminDeleteUserSchema, req.body);
+      return ctl.deleteUser(req.user!, req.params.id, input.confirm, input.reason);
+    })
+  );
+  router.get(
+    '/users/:id/notes',
+    wrap(async (req) => ({ notes: await ctl.notes(req.params.id) }))
+  );
+  router.post(
+    '/users/:id/notes',
+    wrap(
+      async (req) => ({
+        note: await ctl.addNote(req.user!, req.params.id, validate(adminNoteSchema, req.body).body)
+      }),
+      201
+    )
+  );
+  router.delete(
+    '/notes/:id',
+    wrap((req) => ctl.deleteNote(req.user!, req.params.id))
+  );
+
+  // Replays
+  router.get(
+    '/recordings',
+    wrap((req) => ctl.recordings(validate(adminRecordingsQuerySchema, req.query)))
+  );
+  router.post(
+    '/recordings/:id/takedown',
+    wrap((req) =>
+      ctl.takedownRecording(req.user!, req.params.id, validate(takedownSchema, req.body))
+    )
+  );
+  router.post(
+    '/recordings/:id/restore',
+    wrap((req) => ctl.restoreRecording(req.user!, req.params.id))
+  );
+  router.post(
+    '/recordings/:id/delete',
+    requireSuperAdmin,
+    wrap((req) =>
+      ctl.deleteRecording(
+        req.user!,
+        req.params.id,
+        validate(takedownSchema.partial(), req.body ?? {}).reason
+      )
+    )
+  );
+
+  // Meetings
+  router.get(
+    '/meetings',
+    wrap(async (req) => ({
+      meetings: await ctl.meetings(validate(adminMeetingsQuerySchema, req.query))
+    }))
+  );
+  router.post(
+    '/meetings/:id/end',
+    wrap((req) => ctl.endMeeting(req.user!, req.params.id, validate(takedownSchema, req.body)))
   );
 
   // Live streams

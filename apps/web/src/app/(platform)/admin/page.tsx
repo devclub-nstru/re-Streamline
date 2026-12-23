@@ -15,6 +15,7 @@ import {
   Radio,
   Server,
   ShieldAlert,
+  SlidersHorizontal,
   UserPlus,
   Users,
   Wrench,
@@ -100,6 +101,21 @@ function Dashboard() {
           >
             <Wrench size={14} /> Maintenance {d.settings.maintenanceMode ? 'on' : 'off'}
           </Link>
+          {[
+            [d.settings.streamingEnabled, 'Going live paused'],
+            [d.settings.replaysEnabled, 'Replays paused'],
+            [d.settings.meetingsEnabled, 'Meetings paused']
+          ]
+            .filter(([on]) => !on)
+            .map(([, label]) => (
+              <Link
+                key={String(label)}
+                href="/admin/settings?tab=features"
+                className="sl-flag warn"
+              >
+                <SlidersHorizontal size={14} /> {label}
+              </Link>
+            ))}
           {d.settings.announcement && (
             <Link href="/admin/settings" className="sl-flag info">
               <Megaphone size={14} /> Announcement live

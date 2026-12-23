@@ -8,9 +8,11 @@ import {
   ArrowLeft,
   Clapperboard,
   Crown,
+  Film,
   Flag,
   Gavel,
   LayoutDashboard,
+  Presentation,
   ScrollText,
   Search,
   Settings2,
@@ -34,6 +36,8 @@ const TITLES: [RegExp, string][] = [
   [/^\/admin\/users\/.+/, 'User'],
   [/^\/admin\/users/, 'Users'],
   [/^\/admin\/streams/, 'Live streams'],
+  [/^\/admin\/recordings/, 'Replays'],
+  [/^\/admin\/meetings/, 'Meetings'],
   [/^\/admin\/categories/, 'Categories'],
   [/^\/admin\/settings/, 'Platform settings'],
   [/^\/admin\/staff/, 'Staff & roles'],
@@ -149,7 +153,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
           badge: dash?.queue.pendingAppeals
         },
         { href: '/admin/users', label: 'Users', icon: <Users size={20} /> },
-        { href: '/admin/streams', label: 'Live streams', icon: <Video size={20} /> }
+        { href: '/admin/streams', label: 'Live streams', icon: <Video size={20} /> },
+        { href: '/admin/recordings', label: 'Replays', icon: <Film size={20} /> },
+        { href: '/admin/meetings', label: 'Meetings', icon: <Presentation size={20} /> }
       ]
     },
     {

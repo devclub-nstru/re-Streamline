@@ -79,6 +79,8 @@ model User {
   reportsAssigned    Report[]              @relation("ReportAssignee")
   meetingsHosted     Meeting[]             @relation("MeetingHost")
   meetingSeats       MeetingParticipant[]
+  adminNotesAbout    AdminNote[]           @relation("AdminNoteSubject")
+  adminNotesWritten  AdminNote[]           @relation("AdminNoteAuthor")
 
   @@map("users")
 }
@@ -421,6 +423,12 @@ model Recording {
   /// Views counted once per viewer (or IP) every 6 hours.
   viewCount Int             @default(0) @map("view_count")
 
+  /// Removed by StreamLine staff: hidden from everyone but the creator, who cannot re-publish it.
+  takenDownAt      DateTime? @map("taken_down_at")
+  takedownCategory String?   @map("takedown_category")
+  takedownReason   String?   @map("takedown_reason")
+  takenDownById    String?   @map("taken_down_by_id")
+
   @@index([streamId])
   @@index([userId, createdAt])
   @@index([status])
@@ -609,23 +617,29 @@ model AccountAppeal {
 
 /// Platform-wide switches and operator details (a single row, id = "global").
 model PlatformSettings {
-  id                 String    @id @default("global")
-  signupsEnabled     Boolean   @default(true) @map("signups_enabled")
-  maintenanceMode    Boolean   @default(false) @map("maintenance_mode")
-  maintenanceMessage String?   @map("maintenance_message")
-  announcement       String?
+  id                         String    @id @default("global")
+  signupsEnabled             Boolean   @default(true) @map("signups_enabled")
+  maintenanceMode            Boolean   @default(false) @map("maintenance_mode")
+  maintenanceMessage         String?   @map("maintenance_message")
+  announcement               String?
   /// info | warning | critical
-  announcementTone   String    @default("info") @map("announcement_tone")
-  announcementLink   String?   @map("announcement_link")
-  announcementUntil  DateTime? @map("announcement_until")
-  operatorName       String?   @map("operator_name")
-  contactEmail       String?   @map("contact_email")
-  legalEmail         String?   @map("legal_email")
-  grievanceOfficer   String?   @map("grievance_officer")
-  grievanceEmail     String?   @map("grievance_email")
-  minimumAge         Int       @default(13) @map("minimum_age")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
-  updatedById        String?   @map("updated_by_id")
+  announcementTone           String    @default("info") @map("announcement_tone")
+  announcementLink           String?   @map("announcement_link")
+  announcementUntil          DateTime? @map("announcement_until")
+  operatorName               String?   @map("operator_name")
+  contactEmail               String?   @map("contact_email")
+  legalEmail                 String?   @map("legal_email")
+  grievanceOfficer           String?   @map("grievance_officer")
+  grievanceEmail             String?   @map("grievance_email")
+  minimumAge                 Int       @default(13) @map("minimum_age")
+  /// Feature switches (staff are exempt). Off = new broadcasts / meetings / replays are refused.
+  streamingEnabled           Boolean   @default(true) @map("streaming_enabled")
+  meetingsEnabled            Boolean   @default(true) @map("meetings_enabled")
+  replaysEnabled             Boolean   @default(true) @map("replays_enabled")
+  requireVerifiedEmailToLive Boolean   @default(false) @map("require_verified_email_to_live")
+  maxLiveMeetingsPerHost     Int       @default(3) @map("max_live_meetings_per_host")
+  updatedAt                  DateTime  @updatedAt @map("updated_at")
+  updatedById                String?   @map("updated_by_id")
 
   @@map("platform_settings")
 }
@@ -721,4 +735,18 @@ model MeetingParticipant {
   @@id([meetingId, userId])
   @@index([meetingId, status])
   @@map("meeting_participants")
+}
+
+/// Internal notes staff keep about an account (never shown to the user).
+model AdminNote {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation("AdminNoteSubject", fields: [userId], references: [id], onDelete: Cascade)
+  authorId  String?  @map("author_id")
+  author    User?    @relation("AdminNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("admin_notes")
 }

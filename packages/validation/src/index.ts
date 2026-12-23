@@ -504,11 +504,56 @@ export const platformSettingsSchema = z
     legalEmail: emailSchema.nullable().or(z.literal('').transform(() => null)),
     grievanceOfficer: optText(120),
     grievanceEmail: emailSchema.nullable().or(z.literal('').transform(() => null)),
-    minimumAge: z.number().int().min(13).max(21)
+    minimumAge: z.number().int().min(13).max(21),
+    streamingEnabled: z.boolean(),
+    meetingsEnabled: z.boolean(),
+    replaysEnabled: z.boolean(),
+    requireVerifiedEmailToLive: z.boolean(),
+    maxLiveMeetingsPerHost: z.number().int().min(1).max(10)
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
 export type PlatformSettingsInput = z.infer<typeof platformSettingsSchema>;
+
+/** Staff removing a replay, ending a meeting or clearing profile fields state a ground. */
+export const takedownSchema = z.object({
+  category: platformReasonSchema,
+  reason: z.string().trim().max(500).optional()
+});
+export type TakedownInput = z.infer<typeof takedownSchema>;
+
+export const profileResetSchema = takedownSchema.extend({
+  fields: z
+    .array(z.enum(['avatar', 'banner', 'displayName', 'bio', 'links']))
+    .min(1, 'Pick at least one field')
+    .max(5)
+});
+export type ProfileResetInput = z.infer<typeof profileResetSchema>;
+
+export const adminNoteSchema = z.object({
+  body: z.string().trim().min(1, 'Write a note').max(2000)
+});
+
+/** Deleting an account: type the username to confirm. */
+export const adminDeleteUserSchema = z.object({
+  confirm: z.string().trim().min(1),
+  reason: z.string().trim().max(500).optional()
+});
+
+export const adminRecordingsQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(['all', 'public', 'hidden', 'taken_down']).default('all'),
+  sort: z.enum(['newest', 'oldest', 'views', 'size', 'reports']).default('newest'),
+  creator: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1)
+});
+export type AdminRecordingsQuery = z.infer<typeof adminRecordingsQuerySchema>;
+
+export const adminMeetingsQuerySchema = z.object({
+  status: z.enum(['live', 'ended']).default('live'),
+  q: z.string().trim().max(100).optional()
+});
+export type AdminMeetingsQuery = z.infer<typeof adminMeetingsQuerySchema>;
 
 export const auditQuerySchema = z.object({
   action: z.string().max(60).optional(),
