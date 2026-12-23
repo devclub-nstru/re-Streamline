@@ -18,7 +18,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { RecordingDTO } from '@streamline/types';
+import { PLATFORM_REASON_LABELS, type RecordingDTO } from '@streamline/types';
 import { api } from '@/lib/api';
 import { useRequireSession } from '@/lib/session';
 import { ThumbImage, formatBytes, formatDuration, thumbStyle } from '@/components/app/ui';
@@ -160,7 +160,9 @@ export default function RecordingsPage() {
       ids.map((id) =>
         action === 'delete'
           ? api.recordings.remove(id)
-          : api.recordings.setPublished(id, action === 'publish')
+          : action === 'publish' && list.find((x) => x.id === id)?.takedown
+            ? Promise.reject(new Error('taken down'))
+            : api.recordings.setPublished(id, action === 'publish')
       )
     );
     setBusy(false);
@@ -421,7 +423,14 @@ export default function RecordingsPage() {
                       </span>
                     </td>
                     <td>
-                      {ready ? (
+                      {r.takedown ? (
+                        <span
+                          className="sl-state sl-state-bad"
+                          title={`Removed by StreamLine: ${PLATFORM_REASON_LABELS[r.takedown.category ?? 'other']}${r.takedown.reason ? ` — “${r.takedown.reason}”` : ''}`}
+                        >
+                          Removed by StreamLine
+                        </span>
+                      ) : ready ? (
                         <label className="sl-vis-toggle">
                           <input
                             type="checkbox"

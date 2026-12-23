@@ -14,6 +14,75 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — Admin controls: replay takedowns, meetings, account controls, staff notes, feature switches
+
+- **Type:** Feature (API, database, web)
+- **Status:** Implemented and tested. Branch `Shikhar/admin-controls` (based on `main` after PR #36 merged); committed and opened as a PR.
+- **Architecture decision:** [`docs/decisions/0015-admin-controls-takedowns-feature-switches.md`](../decisions/0015-admin-controls-takedowns-feature-switches.md).
+- **Research:** compared what the console could do (ADR-0013) with every model and service in the API. Gaps found:
+  - No staff action on replays; the creator could undo `published = false`.
+  - No view of meetings.
+  - No actions short of suspension.
+  - No shared staff context.
+  - Maintenance mode was the only platform lever.
+- **Changes made in this task:**
+  - **Database:** migration `20261223120000_admin_controls` (additive).
+    - `platform_settings`: `streaming_enabled`, `meetings_enabled`, `replays_enabled`, `require_verified_email_to_live`, `max_live_meetings_per_host`.
+    - `recordings`: `taken_down_at`, `takedown_category`, `takedown_reason`, `taken_down_by_id`.
+    - New table `admin_notes`.
+    - Applied to the shared dev database with `pnpm migrate:deploy`; the test database is migrated by the test runner.
+  - **Types/validation:**
+    - Settings fields; `PlatformStatus.features`; `RecordingDTO.takedown`.
+    - `AdminUserDetail` gains `bannerUrl`, `links`, `streamKey` and `notes`.
+    - `AdminNoteDTO`, `AdminRecordingDTO/Page`, `AdminMeetingDTO`, `PROFILE_RESET_FIELDS/LABELS`.
+    - New `platformActionNotice` kinds: `replay_takedown`, `replay_restored`, `profile_reset`, `meeting_end`.
+    - Schemas: `takedownSchema`, `profileResetSchema`, `adminNoteSchema`, `adminDeleteUserSchema`, `adminRecordingsQuerySchema`, `adminMeetingsQuerySchema`.
+  - **API:**
+    - New `modules/admin/admin.controls.ts` and routes.
+      - Replays: `GET /admin/recordings` (search, status, sort incl. most reported, counts, storage); `POST /admin/recordings/:id/takedown|restore`; `POST /admin/recordings/:id/delete` (super admin).
+      - Meetings: `GET /admin/meetings` (no invite codes); `POST /admin/meetings/:id/end`.
+      - Users: `POST /admin/users/:id/reset-profile|revoke-stream-key|password-reset`; `POST /admin/users/:id/delete` (super admin, typed confirmation); `GET|POST /admin/users/:id/notes`; `DELETE /admin/notes/:id`.
+      - All documented in `openapi.ts`.
+    - Admins cannot use these controls on other staff.
+    - Every action is audited, and the affected user is emailed and notified with the reason.
+  - **Enforcement (staff exempt):**
+    - `streamsService.goLive`: going-live pause and the verified-email rule; broadcasts already starting or live may reconnect.
+    - `recordingsService.startForUser`: replays pause.
+    - `meetingsService.create/join`: meetings pause and the per-host limit.
+    - Takedowns are excluded from `canView`, public replay lists, channel stats and liked lists; re-publishing one returns `403 TAKEN_DOWN`.
+    - `accountService.deleteAccount` now uses a shared `purgeAccount()`.
+  - **Web:**
+    - **New pages (on the design system):**
+      - **Replays** (`/admin/recordings`): filter cards with counts, search, sort, a table with thumbnail, status, views, likes, open reports, size and date. Actions: Watch, Open creator, Remove (reason dialog), Restore, Delete permanently (super admin). Pagination.
+      - **Meetings** (`/admin/meetings`): live, in-call and waiting totals; Live / Recently ended; End with a reason.
+    - **Settings:** a new "Features & limits" tab (going live, verified email to go live, replays, meetings, meetings per host; pauses ask for confirmation) and a Features card in the overview.
+    - **User page:** Account controls (clear profile content with a field picker, stream key status and revoke, send a password reset link, delete account) and Staff notes.
+    - **Elsewhere:** dashboard flags for paused features; sidebar entries for Replays and Meetings; new audit-log wording.
+    - **Creators see takedowns:** Studio shows "Removed by StreamLine" instead of the publish switch; the replay page shows the reason to the creator.
+    - New generic `ReasonDialog` in `components/admin/shared.tsx`.
+    - CSS: `.sl-adm2-*`, `.sl-adm-ctl`, `.sl-adm-notes`; `.sl-sg-table-wrap` is now `position: relative`, which fixes visually hidden table headers widening the page on mobile.
+  - **Docs:** ADR-0015; `docs/product/MODERATION.md` next steps updated.
+- **Validation:**
+  - `pnpm typecheck` and `pnpm lint` pass in apps/api and apps/web; Prettier is clean on the changed files.
+  - **New `apps/api/tests/admin-controls.test.ts` (12 tests, all pass):** settings validation and permissions; going-live pause (staff exempt); verified-email rule; replays pause; meetings pause and the per-host limit; meeting list without codes and ending; takedown hides the replay, blocks re-publish, then restore; permanent delete by super admin only; profile reset and the staff-target guard; stream key revoke and the password reset email; notes permissions; account deletion with typed confirmation.
+  - **Full API suite:** 214 tests pass with `FRONTEND_URL=http://localhost:3000`. Without that override, the existing suites fail with `CSRF_ORIGIN_MISMATCH`, because this worktree's `.env` uses port 3100 and they hard-code 3000. The new test reads `config.frontendUrl`.
+  - `pnpm test` (apps/web): 21 pass, 1 fail (the known `categories()` seed-data check). One earlier run also failed two signup tests because of the auth rate limit after many screenshot logins; they pass on re-run.
+  - **Browser runs (headless Chrome, `uiadmin` and `uidemo`), against a test replay and a test meeting created for `uidemo`:**
+    - Removed the replay with the reason dialog: the row shows "Removed" with reason and staff member; Studio shows "Removed by StreamLine".
+    - Created a meeting as `uidemo` and ended it from Meetings.
+    - Added a staff note.
+    - Deleted the test replay permanently.
+    - Checked the audit-log wording.
+    - Screenshots of every new page at 1440px (light and dark) and 390px.
+  - **Fixed from the screenshots:** section headings repeated the selected filter and the Live tab repeated the Live-now count; staff-note and profile-reset audit lines read badly without a target name; table overflow on mobile.
+- **Known limitations:**
+  - Clearing profile fields was not exercised in the browser, because `uidemo` has no avatar, bio or links.
+  - Feature switches were not toggled in the shared dev database (covered by the API tests instead).
+  - The "Most reported" sort ranks in memory over up to 1000 replays.
+  - Admin pages other than Settings, Replays and Meetings still use the older panel look.
+  - Not added (would need new infrastructure or decisions): platform-wide banned words (in the realtime service), broadcast notifications to all users, DMCA forms, a transparency report.
+  - Test data left on `uidemo`: one staff note and one ended meeting.
+
 ### 2026-12-23 — UI redesign 5: channel page (/channel/<username>)
 
 - **Type:** UI (web) and client-side features (no API changes)

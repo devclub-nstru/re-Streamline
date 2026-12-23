@@ -4,7 +4,18 @@ import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Lock, Megaphone, UserPlus, Wrench } from 'lucide-react';
+import {
+  ExternalLink,
+  Film,
+  Lock,
+  MailCheck,
+  Megaphone,
+  Presentation,
+  Radio,
+  SlidersHorizontal,
+  UserPlus,
+  Wrench
+} from 'lucide-react';
 import type { AnnouncementTone, PlatformSettingsDTO } from '@streamline/types';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -33,6 +44,11 @@ import {
 
 const TABS = [
   { id: 'general', label: 'General', desc: 'Who can join StreamLine.' },
+  {
+    id: 'features',
+    label: 'Features & limits',
+    desc: 'Turn platform features on or off and set limits. Staff are never blocked.'
+  },
   { id: 'maintenance', label: 'Maintenance', desc: 'Pause changes across the platform.' },
   {
     id: 'announcement',
@@ -54,6 +70,11 @@ const INDEX: SearchEntry[] = (
   [
     ['general', 'signups', 'New sign-ups', 'registration register closed beta spam'],
     ['general', 'age', 'Minimum age', 'coppa gdpr 13 16 18 children'],
+    ['features', 'live', 'Going live', 'streaming broadcast pause obs go live'],
+    ['features', 'live', 'Require a verified email to go live', 'email verify spam'],
+    ['features', 'replays', 'Replays', 'recording vod archive storage'],
+    ['features', 'meetings', 'Meetings', 'calls video meet pause'],
+    ['features', 'meeting-limit', 'Meetings per host', 'limit concurrent'],
     ['maintenance', 'read-only', 'Maintenance mode', 'read-only downtime upgrade pause'],
     ['maintenance', 'maint-message', 'Maintenance message', 'banner text'],
     ['announcement', 'ann-message', 'Announcement message', 'banner news incident'],
@@ -145,6 +166,175 @@ function General({ s, canEdit, save }: { s: PlatformSettingsDTO; canEdit: boolea
               onChange={() => void save({ minimumAge: age }, `Minimum age set to ${age}.`)}
               title={`${age}+`}
               desc={desc}
+            />
+          ))}
+        </Box>
+      </Group>
+    </>
+  );
+}
+
+function Features({ s, canEdit, save }: { s: PlatformSettingsDTO; canEdit: boolean; save: Save }) {
+  const confirm = useConfirm();
+  const pause = async (
+    key: 'streamingEnabled' | 'meetingsEnabled' | 'replaysEnabled',
+    on: boolean,
+    what: { title: string; description: string; on: string; off: string }
+  ) => {
+    if (!on) {
+      const ok = await confirm({
+        title: what.title,
+        description: what.description,
+        confirmLabel: 'Pause',
+        danger: true
+      });
+      if (!ok) return;
+    }
+    void save({ [key]: on }, on ? what.on : what.off);
+  };
+  const state = (on: boolean) => (on ? <Pill tone="ok">On</Pill> : <Pill tone="warn">Paused</Pill>);
+  return (
+    <>
+      <Group
+        id="live"
+        title="Going live"
+        desc="Pausing stops new broadcasts from starting. Streams that are already live keep going until they end."
+        danger={!s.streamingEnabled}
+      >
+        <Box flush tone={s.streamingEnabled ? undefined : 'warn'}>
+          <Row
+            htmlFor="adm-streaming"
+            icon={<Radio size={17} />}
+            title={<>Allow going live {state(s.streamingEnabled)}</>}
+            desc="From the browser and from OBS with a stream key."
+          >
+            <Switch
+              id="adm-streaming"
+              label="Allow going live"
+              checked={s.streamingEnabled}
+              disabled={!canEdit}
+              onChange={(v) =>
+                void pause('streamingEnabled', v, {
+                  title: 'Pause going live?',
+                  description:
+                    'Creators who try to start a stream are told it is paused. Live streams continue.',
+                  on: 'Going live is on.',
+                  off: 'Going live is paused.'
+                })
+              }
+            />
+          </Row>
+          <Row
+            htmlFor="adm-verified-live"
+            icon={<MailCheck size={17} />}
+            title="Require a verified email to go live"
+            desc="Cuts down on throwaway accounts streaming spam. People are told to confirm their email first."
+          >
+            <Switch
+              id="adm-verified-live"
+              label="Require a verified email to go live"
+              checked={s.requireVerifiedEmailToLive}
+              disabled={!canEdit}
+              onChange={(v) =>
+                void save(
+                  { requireVerifiedEmailToLive: v },
+                  v ? 'A verified email is now required to go live.' : 'Anyone can go live.'
+                )
+              }
+            />
+          </Row>
+        </Box>
+      </Group>
+
+      <Group
+        id="replays"
+        title="Replays"
+        desc="When paused, new broadcasts are not saved as replays. Existing replays stay available."
+        danger={!s.replaysEnabled}
+      >
+        <Box flush tone={s.replaysEnabled ? undefined : 'warn'}>
+          <Row
+            htmlFor="adm-replays"
+            icon={<Film size={17} />}
+            title={<>Save broadcasts as replays {state(s.replaysEnabled)}</>}
+            desc="Useful when storage is nearly full. Creators can still turn replays off per stream."
+          >
+            <Switch
+              id="adm-replays"
+              label="Save broadcasts as replays"
+              checked={s.replaysEnabled}
+              disabled={!canEdit}
+              onChange={(v) =>
+                void pause('replaysEnabled', v, {
+                  title: 'Pause replays?',
+                  description:
+                    'Broadcasts that start from now on are not recorded. This cannot be undone for those broadcasts.',
+                  on: 'Replays are on.',
+                  off: 'Replays are paused.'
+                })
+              }
+            />
+          </Row>
+        </Box>
+      </Group>
+
+      <Group
+        id="meetings"
+        title="Meetings"
+        desc="Pausing stops new meetings and new people joining. Calls already running are not cut off; end them from Meetings if needed."
+        danger={!s.meetingsEnabled}
+        aside={
+          <Link href="/admin/meetings" className="sl-sg-link-out">
+            Open Meetings <ExternalLink size={13} />
+          </Link>
+        }
+      >
+        <Box flush tone={s.meetingsEnabled ? undefined : 'warn'}>
+          <Row
+            htmlFor="adm-meetings"
+            icon={<Presentation size={17} />}
+            title={<>Allow meetings {state(s.meetingsEnabled)}</>}
+            desc="Private video calls at /meet."
+          >
+            <Switch
+              id="adm-meetings"
+              label="Allow meetings"
+              checked={s.meetingsEnabled}
+              disabled={!canEdit}
+              onChange={(v) =>
+                void pause('meetingsEnabled', v, {
+                  title: 'Pause meetings?',
+                  description:
+                    'Nobody can start a meeting or join one until you turn this back on.',
+                  on: 'Meetings are on.',
+                  off: 'Meetings are paused.'
+                })
+              }
+            />
+          </Row>
+        </Box>
+      </Group>
+
+      <Group
+        id="meeting-limit"
+        title="Meetings per host"
+        desc="How many meetings one person can run at the same time."
+      >
+        <Box flush>
+          {[1, 2, 3, 5, 10].map((n) => (
+            <Choice
+              key={n}
+              name="meeting-limit"
+              checked={s.maxLiveMeetingsPerHost === n}
+              disabled={!canEdit}
+              onChange={() =>
+                void save(
+                  { maxLiveMeetingsPerHost: n },
+                  `Hosts can run ${n} meeting${n === 1 ? '' : 's'} at once.`
+                )
+              }
+              title={`${n} at a time`}
+              desc={n === 3 ? 'Default.' : n === 1 ? 'Strictest.' : undefined}
             />
           ))}
         </Box>
@@ -558,6 +748,7 @@ function Settings() {
   if (!s) return <Skeleton height={500} radius={22} />;
   const annLive =
     !!s.announcement && (!s.announcementUntil || new Date(s.announcementUntil) > new Date());
+  const paused = [s.streamingEnabled, s.replaysEnabled, s.meetingsEnabled].filter((x) => !x).length;
 
   return (
     <div className="sl-settings2">
@@ -581,7 +772,7 @@ function Settings() {
       </header>
 
       <div className="sl-sec sl-adm-glance">
-        <div className="sl-sec-body sl-cols-3">
+        <div className="sl-sec-body sl-adm2-cols-4">
           <Link
             href={tabHref('general', 'signups')}
             scroll={false}
@@ -592,6 +783,17 @@ function Settings() {
             </span>
             <b>{s.signupsEnabled ? 'Open' : 'Paused'}</b>
             <small>Minimum age {s.minimumAge}+</small>
+          </Link>
+          <Link
+            href={tabHref('features', 'live')}
+            scroll={false}
+            className={`sl-sec-card sl-glance${paused ? ' warn' : ''}`}
+          >
+            <span className="sl-glance-k">
+              <SlidersHorizontal size={15} /> Features
+            </span>
+            <b>{paused ? `${paused} paused` : 'All on'}</b>
+            <small>Live, replays, meetings</small>
           </Link>
           <Link
             href={tabHref('maintenance', 'read-only')}
@@ -648,6 +850,7 @@ function Settings() {
 
       <div className="sl-sg-list">
         {tab === 'general' && <General s={s} canEdit={canEdit} save={save} />}
+        {tab === 'features' && <Features s={s} canEdit={canEdit} save={save} />}
         {tab === 'maintenance' && <Maintenance s={s} canEdit={canEdit} save={save} />}
         {tab === 'announcement' && <Announcement s={s} canEdit={canEdit} save={save} />}
         {tab === 'legal' && <Legal s={s} canEdit={canEdit} save={save} />}

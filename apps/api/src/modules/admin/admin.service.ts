@@ -15,6 +15,7 @@ import {
   type AuditPage,
   type PlatformReasonCategory,
   type PlatformSettingsDTO,
+  type ProfileLink,
   type ReportDTO,
   type ReportPage,
   type ReportPriority,
@@ -230,7 +231,10 @@ export class AdminService {
       settings: {
         signupsEnabled: settings.signupsEnabled,
         maintenanceMode: settings.maintenanceMode,
-        announcement: !!toPlatformStatus(settings).announcement
+        announcement: !!toPlatformStatus(settings).announcement,
+        streamingEnabled: settings.streamingEnabled,
+        meetingsEnabled: settings.meetingsEnabled,
+        replaysEnabled: settings.replaysEnabled
       }
     };
   }
@@ -555,10 +559,21 @@ export class AdminService {
         termsAcceptedAt: true,
         suspensionCategory: true,
         suspensionReason: true,
-        suspendedById: true
+        suspendedById: true,
+        bannerKey: true,
+        links: true
       }
     });
     if (!u) throw new StreamError(404, 'NOT_FOUND', 'User not found');
+    const [streamKey, notes] = await Promise.all([
+      prisma.streamKey.findUnique({ where: { userId: id } }),
+      prisma.adminNote.findMany({
+        where: { userId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        include: { author: { select: { username: true } } }
+      })
+    ]);
     const [base] = await this.toAdminUsers([u]);
     const [
       sessions,
@@ -637,7 +652,23 @@ export class AdminService {
       recentStreams: recentStreams.map((s) => ({ ...s, createdAt: s.createdAt.toISOString() })),
       reports: await toReportDTOs(reportRows),
       appeals,
-      history: history.map(liteAudit)
+      history: history.map(liteAudit),
+      bannerUrl: imageUrl(u.bannerKey),
+      links: Array.isArray(u.links) ? (u.links as unknown as ProfileLink[]) : [],
+      streamKey: streamKey
+        ? {
+            prefix: streamKey.keyPrefix,
+            createdAt: (streamKey.rotatedAt ?? streamKey.createdAt).toISOString(),
+            lastUsedAt: streamKey.lastUsedAt?.toISOString() ?? null
+          }
+        : null,
+      notes: notes.map((n) => ({
+        id: n.id,
+        body: n.body,
+        author: n.author?.username ?? null,
+        authorId: n.authorId,
+        createdAt: n.createdAt.toISOString()
+      }))
     };
   }
 
@@ -766,7 +797,7 @@ export class AdminService {
   }
 
   /** Email + in-app notice for a platform action (best effort). */
-  private async tell(
+  async tell(
     user: { id: string; email: string },
     notice: { title: string; body: string },
     path: string,

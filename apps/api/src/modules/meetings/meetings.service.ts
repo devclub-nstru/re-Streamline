@@ -14,6 +14,8 @@ import { config } from '../../config/env.js';
 import { imageUrl } from '../../lib/user.js';
 import { reportError } from '../../lib/monitoring.js';
 import { meetingRtc } from './meetings.livekit.js';
+import { getPlatformSettings } from '../../lib/platform.js';
+import { isStaff } from '@streamline/types';
 
 /** Private meeting rooms (ADR-0014). */
 
@@ -34,6 +36,12 @@ export class MeetingError extends Error {
   }
 }
 
+const meetingsPaused = () =>
+  new MeetingError(
+    403,
+    'MEETINGS_PAUSED',
+    'Meetings are paused on StreamLine right now. Please try again later.'
+  );
 const notFound = () => new MeetingError(404, 'MEETING_NOT_FOUND', 'This meeting does not exist');
 const ended = () => new MeetingError(410, 'MEETING_ENDED', 'This meeting has ended');
 const hostOnly = () =>
@@ -215,11 +223,17 @@ export const meetingsService = {
     });
     const stale = live.filter(expired);
     for (const m of stale) await closeMeeting(m.id);
-    if (live.length - stale.length >= MAX_LIVE_MEETINGS_PER_HOST) {
+    const settings = await getPlatformSettings();
+    const staff = isStaff(host.role);
+    if (!settings.meetingsEnabled && !staff) throw meetingsPaused();
+    const limit = staff
+      ? Math.max(settings.maxLiveMeetingsPerHost, MAX_LIVE_MEETINGS_PER_HOST)
+      : settings.maxLiveMeetingsPerHost;
+    if (live.length - stale.length >= limit) {
       throw new MeetingError(
         409,
         'MEETING_LIMIT',
-        `You can host ${MAX_LIVE_MEETINGS_PER_HOST} meetings at once. End one to start another.`
+        `You can host ${limit} meeting${limit === 1 ? '' : 's'} at once. End one to start another.`
       );
     }
     for (let attempt = 0; ; attempt++) {
@@ -309,6 +323,8 @@ export const meetingsService = {
   async join(code: string, user: SafeUser): Promise<MeetingJoinResult> {
     const m = await load(code);
     if (m.status !== 'LIVE') throw ended();
+    if (!isStaff(user.role) && !(await getPlatformSettings()).meetingsEnabled)
+      throw meetingsPaused();
     if (m.hostId === user.id) return connect(m, user);
 
     const key = { meetingId_userId: { meetingId: m.id, userId: user.id } };
@@ -422,6 +438,11 @@ export const meetingsService = {
   async mute(code: string, hostId: string, userId: string): Promise<boolean> {
     const m = await loadLiveAsHost(code, hostId);
     return meetingRtc().muteMicrophone(roomName(m.id), userId);
+  },
+
+  /** Staff: end any meeting by id (the room closes for everyone). */
+  async forceEnd(meetingId: string): Promise<void> {
+    await closeMeeting(meetingId);
   },
 
   async end(code: string, hostId: string): Promise<void> {

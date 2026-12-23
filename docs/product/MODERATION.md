@@ -176,6 +176,16 @@ Ordered by legal weight:
    repeat-infringer counter.
 5. **Admin queue upgrades:** priority (trusted flaggers, legal deadlines), due timers,
    repeat-offender and abusive-reporter counters, and "notify authorities" escalation.
+   Done (2026-12-23, ADR-0015):
+   - Replay takedowns with a statement of reasons, restore and permanent delete.
+   - Ending meetings.
+   - Clearing rule-breaking profile fields.
+   - Revoking stream keys.
+   - Staff notes on accounts.
+   - Per-feature pause switches.
+
+   A replay takedown also gives DMCA (item 4) a place to land.
+
 6. **Transparency report:** a yearly export from reports, admin audit log and moderation logs
    (counts by type, reason and median handling time).
 7. **Retention jobs:** prune old moderation logs and notes; a data export for users.

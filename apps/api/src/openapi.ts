@@ -2027,6 +2027,171 @@ const paths: Record<string, Record<string, Op>> = {
       responses: { '200': ok({ type: 'object' }), '404': err('Not found') }
     })
   },
+  '/admin/users/{id}/reset-profile': {
+    post: op({
+      summary:
+        'Clear profile fields that break the rules (photo, banner, name, bio, links); the user is told why',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      requestBody: json(
+        obj(
+          {
+            fields: arr(str({ enum: ['avatar', 'banner', 'displayName', 'bio', 'links'] })),
+            category: str(),
+            reason: str({ maxLength: 500 })
+          },
+          ['fields', 'category']
+        )
+      ),
+      responses: {
+        '200': ok({ type: 'object' }),
+        '400': err('Invalid input'),
+        '403': err('Staff target'),
+        '404': err('Not found')
+      }
+    })
+  },
+  '/admin/users/{id}/revoke-stream-key': {
+    post: op({
+      summary: "Delete the account's stream key (encoders stop working until a new key is made)",
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      responses: { '200': ok({ type: 'object' }), '404': err('No key or no user') }
+    })
+  },
+  '/admin/users/{id}/password-reset': {
+    post: op({
+      summary: 'Email the account a password reset link',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      responses: { '200': ok({ type: 'object' }), '404': err('Not found'), '409': err('Suspended') }
+    })
+  },
+  '/admin/users/{id}/delete': {
+    post: op({
+      summary: 'Super admins: delete an account permanently (type the username to confirm)',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      requestBody: json(obj({ confirm: str(), reason: str({ maxLength: 500 }) }, ['confirm'])),
+      responses: {
+        '200': ok({ type: 'object' }),
+        '400': err('Confirmation mismatch or staff target'),
+        '404': err('Not found')
+      }
+    })
+  },
+  '/admin/users/{id}/notes': {
+    get: op({
+      summary: 'Internal staff notes about an account',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      responses: { '200': ok(obj({ notes: arr({ type: 'object' }) })) }
+    }),
+    post: op({
+      summary: 'Add an internal note about an account',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      requestBody: json(obj({ body: str({ maxLength: 2000 }) })),
+      responses: {
+        '201': ok(obj({ note: { type: 'object' } }), 'Created'),
+        '404': err('Not found')
+      }
+    })
+  },
+  '/admin/notes/{id}': {
+    delete: op({
+      summary: 'Delete a staff note (its author or a super admin)',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      responses: {
+        '200': ok({ type: 'object' }),
+        '403': err('Not the author'),
+        '404': err('Not found')
+      }
+    })
+  },
+  '/admin/recordings': {
+    get: op({
+      summary: 'All replays on the platform, with filters, counts and storage used',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [
+        query('q', str()),
+        query('status', str({ enum: ['all', 'public', 'hidden', 'taken_down'] })),
+        query('sort', str({ enum: ['newest', 'oldest', 'views', 'size', 'reports'] })),
+        query('creator', uuid),
+        query('page', int({ minimum: 1 }))
+      ],
+      responses: { '200': ok({ type: 'object' }) }
+    })
+  },
+  '/admin/recordings/{id}/takedown': {
+    post: op({
+      summary: 'Remove a replay with a stated reason; the creator is told and cannot re-publish it',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      requestBody: json(obj({ category: str(), reason: str({ maxLength: 500 }) }, ['category'])),
+      responses: {
+        '200': ok({ type: 'object' }),
+        '404': err('Not found'),
+        '409': err('Already removed')
+      }
+    })
+  },
+  '/admin/recordings/{id}/restore': {
+    post: op({
+      summary: 'Undo a replay takedown',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      responses: { '200': ok({ type: 'object' }), '404': err('Not found') }
+    })
+  },
+  '/admin/recordings/{id}/delete': {
+    post: op({
+      summary: 'Super admins: delete a replay and its files permanently',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      requestBody: json(obj({ reason: str({ maxLength: 500 }) }, [])),
+      responses: {
+        '200': ok({ type: 'object' }),
+        '404': err('Not found'),
+        '409': err('Still recording')
+      }
+    })
+  },
+  '/admin/meetings': {
+    get: op({
+      summary: 'Live or recently ended meetings (title, host and seat counts only)',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [query('status', str({ enum: ['live', 'ended'] })), query('q', str())],
+      responses: { '200': ok(obj({ meetings: arr({ type: 'object' }) })) }
+    })
+  },
+  '/admin/meetings/{id}/end': {
+    post: op({
+      summary: 'End a meeting for everyone with a stated reason; the host is told',
+      tags: ['Admin'],
+      security: auth,
+      parameters: [id],
+      requestBody: json(obj({ category: str(), reason: str({ maxLength: 500 }) }, ['category'])),
+      responses: {
+        '200': ok({ type: 'object' }),
+        '404': err('Not found'),
+        '409': err('Already ended')
+      }
+    })
+  },
   '/admin/appeals': {
     get: op({
       summary: 'Appeals against platform suspensions',
@@ -2071,7 +2236,8 @@ const paths: Record<string, Record<string, Op>> = {
   },
   '/platform/status': {
     get: op({
-      summary: 'Public platform status: announcement, maintenance, sign-ups, legal contacts',
+      summary:
+        'Public platform status: announcement, maintenance, sign-ups, feature switches, legal contacts',
       tags: ['Platform'],
       responses: { '200': ok({ type: 'object' }) }
     })

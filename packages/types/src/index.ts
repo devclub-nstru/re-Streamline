@@ -718,6 +718,8 @@ export interface RecordingDTO {
   likeCount: number;
   /** Highest concurrent live viewers during the broadcast. */
   peakViewers: number;
+  /** Removed by StreamLine staff (only the creator still sees it). */
+  takedown: { at: string; category: PlatformReasonCategory | null; reason: string | null } | null;
 }
 
 /** The signed-in viewer's relationship with a replay. */
@@ -929,12 +931,24 @@ export const PLATFORM_REASON_LABELS: Record<PlatformReasonCategory, string> = {
 
 /** Statement of reasons for a platform action (sent by email / notification). */
 export function platformActionNotice(input: {
-  kind: 'suspension' | 'stream_end' | 'unsuspend' | 'appeal_approved' | 'appeal_denied';
+  kind:
+    | 'suspension'
+    | 'stream_end'
+    | 'unsuspend'
+    | 'appeal_approved'
+    | 'appeal_denied'
+    | 'replay_takedown'
+    | 'replay_restored'
+    | 'profile_reset'
+    | 'meeting_end';
   category?: PlatformReasonCategory | null;
   reason?: string | null;
   until?: string | null;
   streamTitle?: string;
   resolution?: string | null;
+  replayTitle?: string;
+  meetingTitle?: string;
+  fields?: ProfileResetField[];
 }): { title: string; body: string } {
   const ground = PLATFORM_REASON_LABELS[input.category ?? 'other'];
   const note = input.reason ? ` Note from the StreamLine team: “${input.reason}”.` : '';
@@ -965,6 +979,32 @@ export function platformActionNotice(input: {
       return {
         title: 'Your appeal was reviewed',
         body: `The suspension stays in place.${input.resolution ? ` Note: “${input.resolution}”.` : ''} You may contact us at the address in our Terms if you disagree.`
+      };
+    case 'replay_takedown':
+      return {
+        title: `Your replay “${input.replayTitle ?? ''}” was removed by StreamLine`,
+        body: `Reason: ${ground}.${note} It is hidden from everyone else. You can still see it in Studio, but you can't publish it again. Contact us at the address in our Terms if you think this is a mistake.`
+      };
+    case 'replay_restored':
+      return {
+        title: `Your replay “${input.replayTitle ?? ''}” is back`,
+        body: 'StreamLine restored it. It is visible again if it was published.'
+      };
+    case 'profile_reset': {
+      const what = (input.fields ?? []).map((f) => PROFILE_RESET_LABELS[f].toLowerCase());
+      const list =
+        what.length > 1
+          ? `${what.slice(0, -1).join(', ')} and ${what.at(-1)}`
+          : (what[0] ?? 'profile');
+      return {
+        title: 'Part of your StreamLine profile was removed',
+        body: `We removed your ${list}. Reason: ${ground}.${note} You can set ${what.length > 1 ? 'them' : 'it'} again in Settings, as long as it follows our Community Guidelines.`
+      };
+    }
+    case 'meeting_end':
+      return {
+        title: `Your meeting “${input.meetingTitle ?? ''}” was ended by StreamLine`,
+        body: `Reason: ${ground}.${note}`
       };
   }
 }
@@ -1039,6 +1079,80 @@ export interface AdminUserDetail extends AdminUser {
   reports: ReportDTO[];
   appeals: AccountAppealDTO[];
   history: AdminAuditEntryLite[];
+  bannerUrl: string | null;
+  links: ProfileLink[];
+  streamKey: { prefix: string; createdAt: string; lastUsedAt: string | null } | null;
+  notes: AdminNoteDTO[];
+}
+
+/** An internal note staff keep about an account. */
+export interface AdminNoteDTO {
+  id: string;
+  body: string;
+  author: string | null;
+  authorId: string | null;
+  createdAt: string;
+}
+
+/** Profile fields staff can clear when they break the rules. */
+export const PROFILE_RESET_FIELDS = ['avatar', 'banner', 'displayName', 'bio', 'links'] as const;
+export type ProfileResetField = (typeof PROFILE_RESET_FIELDS)[number];
+export const PROFILE_RESET_LABELS: Record<ProfileResetField, string> = {
+  avatar: 'Profile photo',
+  banner: 'Channel banner',
+  displayName: 'Display name',
+  bio: 'Bio',
+  links: 'Links'
+};
+
+/** A replay as staff see it in the console. */
+export interface AdminRecordingDTO {
+  id: string;
+  streamId: string;
+  title: string;
+  creator: { id: string; username: string };
+  category: string | null;
+  status: RecordingStatus;
+  published: boolean;
+  visibility: StreamVisibility;
+  isMature: boolean;
+  durationSeconds: number;
+  sizeBytes: number;
+  viewCount: number;
+  likeCount: number;
+  openReports: number;
+  thumbnailUrl: string | null;
+  startedAt: string;
+  takedown: {
+    at: string;
+    category: PlatformReasonCategory | null;
+    reason: string | null;
+    by: string | null;
+  } | null;
+}
+
+export interface AdminRecordingPage {
+  recordings: AdminRecordingDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Totals for the filter tabs. */
+  counts: { all: number; public: number; hidden: number; takenDown: number };
+  storageBytes: number;
+}
+
+/** A meeting as staff see it: no invite code, no chat, only who and when. */
+export interface AdminMeetingDTO {
+  id: string;
+  title: string;
+  host: { id: string; username: string; avatarUrl: string | null };
+  status: 'LIVE' | 'ENDED';
+  locked: boolean;
+  waitingRoom: boolean;
+  admitted: number;
+  waiting: number;
+  createdAt: string;
+  endedAt: string | null;
 }
 
 export type AccountAppealStatus = 'PENDING' | 'APPROVED' | 'DENIED';
@@ -1103,7 +1217,14 @@ export interface AdminDashboard {
     api: { uptimeSeconds: number; version: string; environment: string };
   };
   recentActivity: AdminAuditEntryLite[];
-  settings: { signupsEnabled: boolean; maintenanceMode: boolean; announcement: boolean };
+  settings: {
+    signupsEnabled: boolean;
+    maintenanceMode: boolean;
+    announcement: boolean;
+    streamingEnabled: boolean;
+    meetingsEnabled: boolean;
+    replaysEnabled: boolean;
+  };
 }
 
 export type AnnouncementTone = 'info' | 'warning' | 'critical';
@@ -1122,6 +1243,13 @@ export interface PlatformSettingsDTO {
   grievanceOfficer: string | null;
   grievanceEmail: string | null;
   minimumAge: number;
+  /** Feature switches (staff are exempt). */
+  streamingEnabled: boolean;
+  meetingsEnabled: boolean;
+  replaysEnabled: boolean;
+  requireVerifiedEmailToLive: boolean;
+  /** How many meetings one person can host at the same time. */
+  maxLiveMeetingsPerHost: number;
   updatedAt: string | null;
   updatedBy: string | null;
 }
@@ -1131,6 +1259,13 @@ export interface PlatformStatus {
   signupsEnabled: boolean;
   maintenance: { enabled: boolean; message: string | null };
   announcement: { text: string; tone: AnnouncementTone; link: string | null } | null;
+  /** Platform feature switches, so pages can explain why something is unavailable. */
+  features: {
+    streaming: boolean;
+    meetings: boolean;
+    replays: boolean;
+    verifiedEmailToLive: boolean;
+  };
   legal: {
     operatorName: string;
     contactEmail: string | null;

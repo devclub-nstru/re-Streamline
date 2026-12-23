@@ -3500,6 +3500,7 @@ label.sl-sg-row-text {
 
 /* tables in a card (sessions, blocked users, notification channels) */
 .sl-sg-table-wrap {
+  position: relative; /* keeps visually hidden headers inside the scroll area */
   overflow-x: auto;
 }
 .sl-sg-table {
@@ -4800,5 +4801,234 @@ label.sl-sg-row-text {
   }
   .sl-app .sl-chx-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   Admin console pages on the design system (Replays, Meetings) and the new
+   account controls on the user page.
+   ========================================================================== */
+.sl-adm2 {
+  max-width: none;
+}
+.sl-adm2-search {
+  width: 320px;
+  flex: none;
+}
+.sl-adm2-glance {
+  margin-bottom: 22px;
+}
+.sl-adm2-cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.sl-app .sl-adm2-filter {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sl-app .sl-adm2-filter.on {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.sl-glance.warn b {
+  color: var(--amber);
+}
+.sl-app .sl-adm2-sort {
+  height: 34px;
+  font-size: 14px;
+}
+.sl-adm2-busy {
+  opacity: 0.65;
+  transition: opacity 0.15s;
+}
+.sl-adm2-tabs {
+  margin-top: 4px;
+}
+.sl-adm2-table td {
+  padding-top: 11px;
+  padding-bottom: 11px;
+}
+.sl-adm2-table .num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sl-adm2-table tr.muted .sl-adm2-rec b {
+  color: var(--text-muted);
+}
+.sl-adm2-table td > small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sl-adm2-rec {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 300px;
+}
+.sl-app .sl-adm2-thumb {
+  width: 112px;
+  flex: none;
+  border-radius: 8px;
+}
+.sl-adm2-thumb .sl-thumb-bl {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+.sl-adm2-rec > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sl-adm2-rec b {
+  font-size: 15px;
+  font-weight: 450;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+.sl-adm2-rec small {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.sl-adm2-rec small a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.sl-app .sl-adm2-why {
+  color: var(--danger-text);
+}
+.sl-app .sl-adm2-reports {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--danger-text);
+  font-weight: 500;
+}
+
+/* user page: account controls and staff notes */
+.sl-adm-ctl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.sl-adm-ctl li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+}
+.sl-adm-ctl li + li {
+  border-top: 1px solid var(--border);
+}
+.sl-adm-ctl li > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.sl-adm-ctl b {
+  font-size: 15px;
+  font-weight: 450;
+}
+.sl-adm-ctl small {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.sl-adm-ctl li.danger b {
+  color: var(--danger-text);
+}
+.sl-adm-ctl-ic {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--section);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.sl-adm-reset {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+.sl-adm-reset .sl-check.disabled {
+  opacity: 0.55;
+}
+.sl-adm-reset small {
+  color: var(--text-muted);
+}
+.sl-adm-noteform {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+.sl-adm-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sl-adm-notes li {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--section);
+  border: 1px solid var(--border);
+}
+.sl-app .sl-adm-notes p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.sl-adm-notes small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.sl-app .sl-adm-note-del {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sl-app .sl-adm-note-del:hover {
+  color: var(--danger-text);
+}
+.sl-vod-takedown {
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1180px) {
+  .sl-adm2-cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sl-adm2-table .hide-md {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .sl-adm2-search {
+    width: 100%;
+  }
+  .sl-adm2-rec {
+    min-width: 220px;
+  }
+  .sl-app .sl-adm2-thumb {
+    width: 84px;
   }
 }
