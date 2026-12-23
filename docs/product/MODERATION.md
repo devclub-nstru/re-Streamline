@@ -185,6 +185,7 @@ Ordered by legal weight:
    - Per-feature pause switches.
 
    A replay takedown also gives DMCA (item 4) a place to land.
+
 6. **Transparency report:** a yearly export from reports, admin audit log and moderation logs
    (counts by type, reason and median handling time).
 7. **Retention jobs:** prune old moderation logs and notes; a data export for users.

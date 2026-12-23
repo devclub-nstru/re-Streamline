@@ -53,13 +53,13 @@ Several gaps remained:
 - **Feature switches and limits** are new `platform_settings` columns, each enforced at the point
   where the feature starts. Staff are exempt from all of them.
 
-  | Setting | Effect when changed | Where it is enforced |
-  | --- | --- | --- |
-  | `streaming_enabled` = off | Refuses new broadcasts. Armed (starting or live) streams may reconnect. | `streamsService.goLive` |
-  | `require_verified_email_to_live` = on | Unverified accounts cannot go live. | `streamsService.goLive` |
-  | `replays_enabled` = off | New broadcasts are not recorded. | `recordingsService.startForUser`, which already returns "no recording" to the transcoder |
-  | `meetings_enabled` = off | No new meetings and no new joins. Calls already running are not cut off. | `meetingsService.create` and `join` |
-  | `max_live_meetings_per_host` (1–10, default 3) | Replaces the hard-coded limit. | `meetingsService.create` |
+  | Setting                                        | Effect when changed                                                      | Where it is enforced                                                                     |
+  | ---------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+  | `streaming_enabled` = off                      | Refuses new broadcasts. Armed (starting or live) streams may reconnect.  | `streamsService.goLive`                                                                  |
+  | `require_verified_email_to_live` = on          | Unverified accounts cannot go live.                                      | `streamsService.goLive`                                                                  |
+  | `replays_enabled` = off                        | New broadcasts are not recorded.                                         | `recordingsService.startForUser`, which already returns "no recording" to the transcoder |
+  | `meetings_enabled` = off                       | No new meetings and no new joins. Calls already running are not cut off. | `meetingsService.create` and `join`                                                      |
+  | `max_live_meetings_per_host` (1–10, default 3) | Replaces the hard-coded limit.                                           | `meetingsService.create`                                                                 |
 
   The switches are exposed publicly in `GET /platform/status` as `features`.
 
