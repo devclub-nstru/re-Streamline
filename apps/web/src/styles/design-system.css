@@ -3009,6 +3009,11 @@
 .sl-studio-side > .sl-sec {
   margin: 0;
 }
+/* The side column is shorter than the main one: keep it in view while scrolling. */
+.sl-studio-side {
+  position: sticky;
+  top: 16px;
+}
 .sl-cols-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -3837,6 +3842,9 @@
   .sl-studio-grid,
   .sl-app .sl-create-grid {
     grid-template-columns: 1fr;
+  }
+  .sl-studio-side {
+    position: static;
   }
   .sl-cols-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));

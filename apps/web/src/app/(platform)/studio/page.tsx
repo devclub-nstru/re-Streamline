@@ -12,12 +12,9 @@ import {
   Circle,
   Clapperboard,
   Clock,
-  Copy,
-  ExternalLink,
   Eye,
   Heart,
   MessageSquare,
-  Pencil,
   Plus,
   Radio,
   ShieldCheck,
@@ -30,7 +27,7 @@ import type { NotificationDTO, StreamDTO } from '@streamline/types';
 import { api } from '@/lib/api';
 import { useRequireSession } from '@/lib/session';
 import { notificationHref, notificationText } from '@/lib/notifications';
-import { ThumbImage, formatDuration, formatViewers, thumbStyle } from '@/components/app/ui';
+import { ThumbImage, formatViewers, thumbStyle } from '@/components/app/ui';
 import { StreamsList } from '@/components/app/streams';
 import { PageSkeleton, Skeleton, useConfirm } from '@/components/app/primitives';
 import { StatTile, Trend, minutesText, periodChange, timeAgo } from '@/components/studio/kit';
@@ -315,11 +312,6 @@ export default function StudioDashboard() {
     enabled: !!user,
     refetchInterval: 30_000
   });
-  const replaysQ = useQuery({
-    queryKey: ['recordings', 'mine'],
-    queryFn: api.recordings.mine,
-    enabled: !!user
-  });
   const keyQ = useQuery({
     queryKey: ['stream-key'],
     queryFn: api.streamKey.get,
@@ -363,11 +355,6 @@ export default function StudioDashboard() {
   const activity = (activityQ.data?.notifications ?? [])
     .filter((n) => CREATOR_TYPES.includes(n.type))
     .slice(0, 6);
-  const latestReplay = (replaysQ.data ?? [])
-    .filter((r) => r.status === 'READY')
-    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())[0];
-  const channelUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/channel/${user.username}` : '';
 
   const remove = async (s: StreamDTO) => {
     const ok = await confirm({
@@ -385,15 +372,6 @@ export default function StudioDashboard() {
       toast.error(err instanceof Error ? err.message : 'Could not delete the stream');
     }
   };
-  const copyChannel = async () => {
-    try {
-      await navigator.clipboard.writeText(channelUrl);
-      toast.success('Channel link copied');
-    } catch {
-      toast.error('Could not copy the link');
-    }
-  };
-
   return (
     <div className="sl-studio-page">
       <header className="sl-ph">
@@ -591,67 +569,6 @@ export default function StudioDashboard() {
                   ))}
                 </ul>
               )}
-            </div>
-          </section>
-
-          {latestReplay && (
-            <section className="sl-sec" aria-labelledby="dash-replay">
-              <h2 className="sl-sec-head" id="dash-replay">
-                <Clapperboard size={16} /> Latest replay
-                <span className="sl-sec-head-link">
-                  <Link href="/studio/recordings">Recordings</Link>
-                </span>
-              </h2>
-              <div className="sl-sec-card sl-replay-card">
-                <Link
-                  href={`/vod/${latestReplay.id}`}
-                  className="sl-thumb sl-replay-thumb"
-                  style={thumbStyle(latestReplay.streamId)}
-                >
-                  <ThumbImage src={latestReplay.thumbnailUrl} />
-                  <span className="sl-thumb-bl">
-                    {formatDuration(latestReplay.durationSeconds)}
-                  </span>
-                </Link>
-                <div className="sl-replay-body">
-                  <b>{latestReplay.title}</b>
-                  <small>
-                    {latestReplay.viewCount} view{latestReplay.viewCount === 1 ? '' : 's'} ·{' '}
-                    {latestReplay.likeCount} like{latestReplay.likeCount === 1 ? '' : 's'} ·{' '}
-                    {latestReplay.published ? 'Public' : 'Hidden'}
-                  </small>
-                </div>
-              </div>
-            </section>
-          )}
-
-          <section className="sl-sec" aria-labelledby="dash-shortcuts">
-            <h2 className="sl-sec-head" id="dash-shortcuts">
-              <ArrowRight size={16} /> Shortcuts
-            </h2>
-            <div className="sl-sec-card">
-              <ul className="sl-rowlist sl-dash-links">
-                <li className="sl-rowlist-item">
-                  <button type="button" onClick={() => void copyChannel()}>
-                    <Copy size={15} /> Copy channel link
-                  </button>
-                </li>
-                <li className="sl-rowlist-item">
-                  <Link href={`/channel/${user.username}`}>
-                    <ExternalLink size={15} /> View your channel
-                  </Link>
-                </li>
-                <li className="sl-rowlist-item">
-                  <Link href="/settings/channel">
-                    <Pencil size={15} /> Edit channel and banner
-                  </Link>
-                </li>
-                <li className="sl-rowlist-item">
-                  <Link href="/studio/moderation">
-                    <ShieldCheck size={15} /> Chat rules and moderators
-                  </Link>
-                </li>
-              </ul>
             </div>
           </section>
         </aside>

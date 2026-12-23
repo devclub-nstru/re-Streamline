@@ -30,7 +30,7 @@ This file records every meaningful technical and architectural change made to St
     - **Last 30 days:** followers, watch time, peak viewers and chat, with sparklines and week-over-week trends from the overview's daily series. Sparklines are hidden when there is no data.
     - **Get ready for your next stream:** the soonest scheduled stream, otherwise the newest draft. A progress bar over the required details (description, category, thumbnail, tags) and the optional ones (start time, stream key), with a link to fix each, plus Go live.
     - **Latest stream** with its stats; **Your streams**.
-    - **Side column:** Upcoming; **Recent activity** (new followers, replay ready, unban requests, from notifications); **Latest replay** (views, likes, public or hidden); **Shortcuts** (copy channel link, view channel, edit channel, chat rules).
+    - **Side column:** Upcoming and **Recent activity** (new followers, replay ready, unban requests, from notifications). It stays in view while scrolling on wide screens. Latest replay and Shortcuts cards were tried and then removed at the user's request (they made the side column too long).
     - When the creator has no streams: three start tiles (create, setup, chat rules).
   - **Streams** (`studio/streams/page.tsx`): page header with Schedule and Create, underline tabs with counts, toolbar (search, sort), and the table in a card.
   - **Duplicate stream** (`components/app/streams.tsx`, `useDuplicateStream`): ⋯ menu → Duplicate creates a draft "Copy of …" with the same description, category, tags, visibility, language, 18+, paid promotion and replay setting, then opens its edit page. Custom thumbnails are not copied.
