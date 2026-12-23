@@ -1,11 +1,52 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import type { StreamDTO } from '@streamline/types';
+import { api, ApiError } from '@/lib/api';
 import { thumbStyle } from './ui';
 import { toast } from 'sonner';
-import { ChartNoAxesColumn, ExternalLink, Link2, MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import {
+  ChartNoAxesColumn,
+  CopyPlus,
+  ExternalLink,
+  Link2,
+  MoreVertical,
+  Pencil,
+  Trash2
+} from 'lucide-react';
 import { Menu, MenuItem, MenuSeparator } from './primitives';
+
+/**
+ * A new draft with the same details as `s` (custom thumbnails are not copied). Opens its
+ * edit page so the creator can change the title or schedule it.
+ */
+export function useDuplicateStream() {
+  const router = useRouter();
+  const qc = useQueryClient();
+  return async (s: StreamDTO) => {
+    try {
+      const title = `Copy of ${s.title}`.slice(0, 100);
+      const copy = await api.streams.create({
+        title,
+        description: s.description ?? undefined,
+        categoryId: s.category?.id ?? null,
+        tags: s.tags,
+        visibility: s.visibility,
+        language: s.language,
+        isMature: s.isMature,
+        recordReplay: s.recordReplay,
+        paidPromotion: s.paidPromotion
+      });
+      void qc.invalidateQueries({ queryKey: ['streams', 'mine'] });
+      toast.success('Stream duplicated. Change what you need, then save.');
+      router.push(`/studio/streams/${copy.id}/edit`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not duplicate the stream');
+    }
+  };
+}
 
 /** Status label in creator terms: Live / Starting / Scheduled / Draft / Ended. */
 export function streamState(s: StreamDTO): {
@@ -29,6 +70,7 @@ export function StreamActions({
   onDelete?: (s: StreamDTO) => void;
 }) {
   const active = s.status === 'LIVE' || s.status === 'STARTING';
+  const duplicate = useDuplicateStream();
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/watch/${s.id}`);
@@ -58,6 +100,9 @@ export function StreamActions({
         </MenuItem>
         <MenuItem onSelect={() => void copyLink()} icon={<Link2 size={15} />}>
           Copy link
+        </MenuItem>
+        <MenuItem onSelect={() => void duplicate(s)} icon={<CopyPlus size={15} />}>
+          Duplicate
         </MenuItem>
         {s.status === 'ENDED' && (
           <MenuItem href={`/studio/analytics/${s.id}`} icon={<ChartNoAxesColumn size={15} />}>

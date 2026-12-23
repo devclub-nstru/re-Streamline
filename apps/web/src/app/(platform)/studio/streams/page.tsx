@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { CalendarClock, Plus, Radio, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import type { StreamDTO } from '@streamline/types';
 import { api } from '@/lib/api';
@@ -107,76 +107,83 @@ export default function StreamsPage() {
   if (!user || isLoading) return <PageSkeleton cards={0} />;
 
   return (
-    <div className="sl-content">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Streams</h1>
+    <div className="sl-studio-page">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <h1 className="sl-ph-title">Streams</h1>
           <p>
-            {streams.length} stream{streams.length === 1 ? '' : 's'}
-            {counts.Scheduled ? ` · ${counts.Scheduled} scheduled` : ''}
-            {counts.Live ? ` · ${counts.Live} live now` : ''}
+            Everything you have streamed, scheduled or drafted. Open one to go live, or duplicate it
+            to start a new stream with the same details.
           </p>
         </div>
-        <Link href="/studio/streams/new" className="sl-btn sl-btn-primary sl-btn-lg">
-          <Plus size={17} />
-          Create stream
-        </Link>
+        <div className="sl-ph-actions">
+          <Link href="/studio/streams/new" className="sl-btn">
+            <CalendarClock size={15} /> Schedule
+          </Link>
+          <Link href="/studio/streams/new" className="sl-btn sl-btn-primary">
+            <Plus size={15} /> Create stream
+          </Link>
+        </div>
       </header>
 
-      <section className="sl-panel sl-content-panel">
-        <div className="sl-content-bar">
-          <div className="sl-filter-tabs" role="tablist" aria-label="Filter streams">
-            {FILTERS.map(([f, label]) => (
-              <button
-                key={f}
-                type="button"
-                role="tab"
-                aria-selected={filter === f}
-                className={filter === f ? 'on' : ''}
-                onClick={() => setFilter(f)}
-              >
-                {label}
-                <span>{counts[f]}</span>
-              </button>
-            ))}
-          </div>
-          <div className="sl-content-tools">
-            <label className="sl-content-search">
-              <Search size={15} />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search title, tags, description"
-                aria-label="Search your streams"
-              />
-            </label>
-            <select
-              className="sl-input sl-content-sort"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-              aria-label="Sort streams"
-            >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="viewers">Most viewers</option>
-              <option value="title">Title A–Z</option>
-            </select>
-          </div>
-        </div>
+      <div className="sl-utabs sl-studio-tabs" role="tablist" aria-label="Filter streams">
+        {FILTERS.map(([f, label]) => (
+          <button
+            key={f}
+            type="button"
+            role="tab"
+            aria-selected={filter === f}
+            className={filter === f ? 'on' : ''}
+            onClick={() => setFilter(f)}
+          >
+            {label}
+            <span className="sl-utabs-n">{counts[f]}</span>
+          </button>
+        ))}
+      </div>
 
-        {shown.length === 0 ? (
-          <div className="sl-content-empty">
-            <p>{q ? `No streams match “${q}”.` : EMPTY[filter]}</p>
-            {!q && (filter === 'all' || filter === 'Scheduled' || filter === 'Draft') && (
-              <Link href="/studio/streams/new" className="sl-btn sl-btn-primary">
-                <Plus size={16} />
-                {filter === 'Scheduled' ? 'Schedule a stream' : 'Create stream'}
-              </Link>
-            )}
-          </div>
-        ) : (
-          <StreamsTable streams={shown} onDelete={remove} />
-        )}
+      <section className="sl-sec" aria-label="Your streams">
+        <div className="sl-sec-toolbar">
+          <label className="sl-toolbar-search">
+            <Search size={15} />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search title, tags, description"
+              aria-label="Search your streams"
+            />
+          </label>
+          <select
+            className="sl-toolbar-select"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+            aria-label="Sort streams"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="viewers">Most viewers</option>
+            <option value="title">Title A–Z</option>
+          </select>
+        </div>
+        <div className="sl-sec-card sl-table-card">
+          {shown.length === 0 ? (
+            <div className="sl-sec-empty">
+              <span className="sl-sec-empty-ic">
+                <Radio size={18} />
+              </span>
+              <b>{q ? `No streams match “${q}”` : 'Nothing here yet'}</b>
+              <span>{q ? 'Try another word, or clear the search.' : EMPTY[filter]}</span>
+              {!q && (filter === 'all' || filter === 'Scheduled' || filter === 'Draft') && (
+                <Link href="/studio/streams/new" className="sl-btn sl-btn-sm sl-btn-primary">
+                  <Plus size={14} />
+                  {filter === 'Scheduled' ? 'Schedule a stream' : 'Create stream'}
+                </Link>
+              )}
+            </div>
+          ) : (
+            <StreamsTable streams={shown} onDelete={remove} />
+          )}
+        </div>
       </section>
     </div>
   );

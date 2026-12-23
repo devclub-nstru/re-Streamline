@@ -14,6 +14,51 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — Creator Studio redesign, part 1: shell, dashboard, streams, stream setup, stream form
+
+- **Type:** UI (web) and feature (client only; no API changes)
+- **Status:** Implemented. Checked with screenshots and scripted browser runs, including a real browser broadcast. Branch `Shikhar/creator-studio` (from `main` after PR #37).
+- **Research and plan:** `docs/design/creator-studio-plan.md`.
+  - It lists what each Studio page does today, checked against the running stack with a real WHIP broadcast (fake camera, 720/480/360 ladder, recording saved).
+  - It covers the gaps compared with mainstream creator studios that today's API can serve, the later items that need backend work, and the order of work.
+- **Changes made in this task:**
+  - **Shell** (`components/shell/StudioShell.tsx`):
+    - Two nav groups: Channel (Dashboard, Streams, Analytics, Recordings) and Community & setup (Moderation, the new Stream setup).
+    - A breadcrumb in the top bar ("Creator Studio / page"); page titles live in the page header.
+    - **Live banner** on every Studio page while a stream is live or starting: time live, viewers, and a Stream manager button. It is hidden on that stream's own manager and shares the `['streams','mine']` query.
+  - **Dashboard** (`app/(platform)/studio/page.tsx`, rewritten):
+    - **Last 30 days:** followers, watch time, peak viewers and chat, with sparklines and week-over-week trends from the overview's daily series. Sparklines are hidden when there is no data.
+    - **Get ready for your next stream:** the soonest scheduled stream, otherwise the newest draft. A progress bar over the required details (description, category, thumbnail, tags) and the optional ones (start time, stream key), with a link to fix each, plus Go live.
+    - **Latest stream** with its stats; **Your streams**.
+    - **Side column:** Upcoming; **Recent activity** (new followers, replay ready, unban requests, from notifications); **Latest replay** (views, likes, public or hidden); **Shortcuts** (copy channel link, view channel, edit channel, chat rules).
+    - When the creator has no streams: three start tiles (create, setup, chat rules).
+  - **Streams** (`studio/streams/page.tsx`): page header with Schedule and Create, underline tabs with counts, toolbar (search, sort), and the table in a card.
+  - **Duplicate stream** (`components/app/streams.tsx`, `useDuplicateStream`): ⋯ menu → Duplicate creates a draft "Copy of …" with the same description, category, tags, visibility, language, 18+, paid promotion and replay setting, then opens its edit page. Custom thumbnails are not copied.
+  - **New Stream setup page** (`studio/setup/page.tsx`):
+    - Choose browser or streaming software.
+    - Server URL with copy; stream key: create, or create a new one with a confirmation. A new key is shown once, in an amber box with show/hide and copy; afterwards only the prefix and the created/changed dates are shown.
+    - Connect OBS in four steps.
+    - Recommended encoder settings that match the ADR-0004 ladder: H.264 CBR 3,000–4,500 kbps, 2 s keyframes, 1280×720 30 fps, AAC 128–160 kbps at 48 kHz.
+    - Troubleshooting answers (collapsible), and a link to the Going live guide.
+  - **Create / edit stream form** (`components/studio/StreamDetailsForm.tsx`): page header, and each group (Details, Visibility, Audience, Replay & chat, Preview) as a grey section with a white card. Form logic is unchanged.
+  - **Shared pieces:** `components/studio/kit.tsx` (`StatTile`, `Sparkline`, `Trend`, `minutesText`, `timeAgo`, `periodChange`). The Studio block in `styles/design-system.css` covers tiles, sparklines, readiness, lists, the list-page toolbar, tables in cards, setup and form styles, and restyled stream rows and state chips.
+- **Validation:**
+  - `pnpm typecheck` and `pnpm lint` (apps/web) pass; Prettier is clean.
+  - **Real broadcast** (headless Chrome, fake camera) on test streams: Go live, health stats shown (720p, 21 fps, 720/480/360), End stream, recording ready.
+  - **Live banner:** shown on the dashboard while live (timer and viewers).
+  - **Stream key:** Create stream key shows the key once, hidden by default.
+  - **Duplicate:** opened `/studio/streams/<new>/edit` with "Copy of Lo-fi study session".
+  - **Screenshots:** dashboard, streams, setup and form in light; form in dark.
+  - **Fixed from the screenshots:**
+    - `.sl-studio` and `.sl-shortcuts` already existed in `app.css` (renamed to `.sl-studio-page` and `.sl-dash-links`).
+    - A global `dl` grid broke the settings list.
+    - Toggle labels were greyed out by the global `label` style.
+- **Dev notes:**
+  - The worktree had been switched to `Shikhar/admin-controls` by another session after PR #35 merged. My uncommitted Studio work moved to a new branch from `origin/main`, with upstream tracking removed so a push cannot reach `main`.
+  - Regenerated Prisma and rebuilt `packages/*` for the admin-controls migration; the shared DB was already migrated.
+  - Test data on `uidemo`: 4 streams (one scheduled, one duplicated draft), 2 short broadcasts with a replay, and a stream key.
+- **Not done yet (next):** stream manager, analytics (and CSV export), recordings, moderation; mobile and dark checks for the dashboard, streams and setup.
+
 ### 2026-12-23 — Admin controls: replay takedowns, meetings, account controls, staff notes, feature switches
 
 - **Type:** Feature (API, database, web)

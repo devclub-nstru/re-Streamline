@@ -7,6 +7,11 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   CalendarClock,
+  Clapperboard,
+  Eye,
+  FileText,
+  MonitorPlay,
+  Users,
   Globe,
   ImagePlus,
   Link2,
@@ -261,371 +266,396 @@ export function StreamDetailsForm({ stream }: { stream?: StreamDTO }) {
 
   return (
     <form className="sl-create" onSubmit={(e) => void submit('create', e)}>
-      <div className="sl-create-head">
-        <Link href={editing ? '/studio/streams' : '/studio'} className="sl-btn sl-btn-sm">
-          <ArrowLeft size={15} />
-          {editing ? 'Streams' : 'Dashboard'}
-        </Link>
-        <div>
-          <h1>{editing ? 'Edit stream details' : 'Create a stream'}</h1>
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <h1 className="sl-ph-title">{editing ? 'Edit stream' : 'Create a stream'}</h1>
           <p>
             {editing
-              ? 'Update what viewers see. Changes apply right away, even while live.'
+              ? 'Update what viewers see. Changes apply right away, even while you are live.'
               : 'Set the details viewers see. You can change everything later.'}
           </p>
         </div>
-      </div>
+        <div className="sl-ph-actions">
+          <Link href={editing ? '/studio/streams' : '/studio'} className="sl-btn">
+            <ArrowLeft size={15} />
+            {editing ? 'Streams' : 'Dashboard'}
+          </Link>
+        </div>
+      </header>
 
       <div className="sl-create-grid">
         <div className="sl-create-form">
           {error && <Alert kind="error">{error}</Alert>}
 
           {/* Details */}
-          <section className="sl-form-card">
-            <h2>Details</h2>
-            <div className="sl-field">
-              <label className="sl-label" htmlFor="cs-title">
-                Title <span className="sl-req">required</span>
-              </label>
-              <input
-                id="cs-title"
-                className="sl-input"
-                value={title}
-                maxLength={TITLE_MAX}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Add a title that describes your stream"
-                autoFocus
-              />
-              <span className="sl-counter">
-                {title.length}/{TITLE_MAX}
-              </span>
-            </div>
-            <div className="sl-field">
-              <label className="sl-label" htmlFor="cs-desc">
-                Description
-              </label>
-              <textarea
-                id="cs-desc"
-                className="sl-input"
-                rows={5}
-                value={description}
-                maxLength={DESC_MAX}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Tell viewers what your stream is about, links, schedule…"
-              />
-              <span className="sl-counter">
-                {description.length}/{DESC_MAX}
-              </span>
-            </div>
+          <section className="sl-sec sl-form-sec">
+            <h2 className="sl-sec-head">
+              <FileText size={16} /> Details
+            </h2>
+            <div className="sl-sec-card sl-form-body">
+              <div className="sl-field">
+                <label className="sl-label" htmlFor="cs-title">
+                  Title <span className="sl-req">required</span>
+                </label>
+                <input
+                  id="cs-title"
+                  className="sl-input"
+                  value={title}
+                  maxLength={TITLE_MAX}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Add a title that describes your stream"
+                  autoFocus
+                />
+                <span className="sl-counter">
+                  {title.length}/{TITLE_MAX}
+                </span>
+              </div>
+              <div className="sl-field">
+                <label className="sl-label" htmlFor="cs-desc">
+                  Description
+                </label>
+                <textarea
+                  id="cs-desc"
+                  className="sl-input"
+                  rows={5}
+                  value={description}
+                  maxLength={DESC_MAX}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Tell viewers what your stream is about, links, schedule…"
+                />
+                <span className="sl-counter">
+                  {description.length}/{DESC_MAX}
+                </span>
+              </div>
 
-            <div className="sl-field">
-              <span className="sl-label">Thumbnail</span>
-              <p className="sl-field-hint">
-                Shown on cards, your channel and the replay. 1280×720 recommended · PNG, JPEG or
-                WebP · up to 2 MB. Without one, a frame from your live video is used.
-              </p>
-              <div className="sl-thumb-pick">
-                {thumbUrl ? (
-                  <div className="sl-thumb-preview">
-                    <img src={thumbUrl} alt="Thumbnail preview" />
+              <div className="sl-field">
+                <span className="sl-label">Thumbnail</span>
+                <p className="sl-field-hint">
+                  Shown on cards, your channel and the replay. 1280×720 recommended · PNG, JPEG or
+                  WebP · up to 2 MB. Without one, a frame from your live video is used.
+                </p>
+                <div className="sl-thumb-pick">
+                  {thumbUrl ? (
+                    <div className="sl-thumb-preview">
+                      <img src={thumbUrl} alt="Thumbnail preview" />
+                      <button
+                        type="button"
+                        className="sl-icon-btn"
+                        onClick={() => {
+                          setThumb(null);
+                          setExistingThumb(null);
+                        }}
+                        aria-label="Remove thumbnail"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ) : (
                     <button
                       type="button"
-                      className="sl-icon-btn"
-                      onClick={() => {
-                        setThumb(null);
-                        setExistingThumb(null);
+                      className="sl-thumb-drop"
+                      onClick={() => fileRef.current?.click()}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        pickThumb(e.dataTransfer.files[0]);
                       }}
-                      aria-label="Remove thumbnail"
                     >
-                      <Trash2 size={16} />
+                      <ImagePlus size={22} />
+                      <b>Upload thumbnail</b>
+                      <small>or drop an image here</small>
                     </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="sl-thumb-drop"
-                    onClick={() => fileRef.current?.click()}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      pickThumb(e.dataTransfer.files[0]);
+                  )}
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    hidden
+                    onChange={(e) => {
+                      pickThumb(e.target.files?.[0]);
+                      e.target.value = '';
                     }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="sl-btn sl-btn-sm sl-thumb-gallery-btn"
+                  onClick={() => setGallery(true)}
+                >
+                  <Images size={14} /> Choose a ready-made thumbnail
+                </button>
+                <PresetPicker
+                  open={gallery}
+                  onOpenChange={setGallery}
+                  title="Choose a thumbnail"
+                  description="Ready-made thumbnails for common streams. It's saved with the stream."
+                  presets={THUMBNAIL_PRESETS}
+                  shape="thumbnail"
+                  initial={category ? (CATEGORY_THUMB[category.slug] ?? null) : null}
+                  confirmLabel="Use thumbnail"
+                  onPick={(file) => pickThumb(file)}
+                />
+              </div>
+
+              <div className="sl-field-row">
+                <div className="sl-field">
+                  <label className="sl-label" htmlFor="cs-cat">
+                    Category
+                  </label>
+                  <select
+                    id="cs-cat"
+                    className="sl-input"
+                    value={categoryId}
+                    onChange={(e) => setCategoryId(e.target.value)}
                   >
-                    <ImagePlus size={22} />
-                    <b>Upload thumbnail</b>
-                    <small>or drop an image here</small>
-                  </button>
-                )}
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  hidden
-                  onChange={(e) => {
-                    pickThumb(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
+                    <option value="">None</option>
+                    {(categories ?? []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sl-field">
+                  <label className="sl-label" htmlFor="cs-lang">
+                    Stream language
+                  </label>
+                  <select
+                    id="cs-lang"
+                    className="sl-input"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                  >
+                    <option value="">Not set</option>
+                    {LANGUAGES.map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <button
-                type="button"
-                className="sl-btn sl-btn-sm sl-thumb-gallery-btn"
-                onClick={() => setGallery(true)}
-              >
-                <Images size={14} /> Choose a ready-made thumbnail
-              </button>
-              <PresetPicker
-                open={gallery}
-                onOpenChange={setGallery}
-                title="Choose a thumbnail"
-                description="Ready-made thumbnails for common streams. It's saved with the stream."
-                presets={THUMBNAIL_PRESETS}
-                shape="thumbnail"
-                initial={category ? (CATEGORY_THUMB[category.slug] ?? null) : null}
-                confirmLabel="Use thumbnail"
-                onPick={(file) => pickThumb(file)}
-              />
-            </div>
 
-            <div className="sl-field-row">
               <div className="sl-field">
-                <label className="sl-label" htmlFor="cs-cat">
-                  Category
+                <label className="sl-label" htmlFor="cs-tags">
+                  Tags <span className="sl-subtle">({tags.length}/10)</span>
                 </label>
-                <select
-                  id="cs-cat"
-                  className="sl-input"
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
+                <div
+                  className="sl-tag-input"
+                  onClick={() => document.getElementById('cs-tags')?.focus()}
                 >
-                  <option value="">None</option>
-                  {(categories ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
+                  {tags.map((t) => (
+                    <span key={t} className="sl-tag-chip">
+                      #{t}
+                      <button
+                        type="button"
+                        onClick={() => setTags(tags.filter((x) => x !== t))}
+                        aria-label={`Remove ${t}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
                   ))}
-                </select>
-              </div>
-              <div className="sl-field">
-                <label className="sl-label" htmlFor="cs-lang">
-                  Stream language
-                </label>
-                <select
-                  id="cs-lang"
-                  className="sl-input"
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                >
-                  <option value="">Not set</option>
-                  {LANGUAGES.map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="sl-field">
-              <label className="sl-label" htmlFor="cs-tags">
-                Tags <span className="sl-subtle">({tags.length}/10)</span>
-              </label>
-              <div
-                className="sl-tag-input"
-                onClick={() => document.getElementById('cs-tags')?.focus()}
-              >
-                {tags.map((t) => (
-                  <span key={t} className="sl-tag-chip">
-                    #{t}
-                    <button
-                      type="button"
-                      onClick={() => setTags(tags.filter((x) => x !== t))}
-                      aria-label={`Remove ${t}`}
-                    >
-                      <X size={12} />
-                    </button>
-                  </span>
-                ))}
-                <input
-                  id="cs-tags"
-                  value={tagDraft}
-                  onChange={(e) => setTagDraft(e.target.value)}
-                  onKeyDown={onTagKey}
-                  onBlur={() => tagDraft && addTag(tagDraft)}
-                  placeholder={tags.length ? '' : 'Type a tag and press Enter'}
-                />
+                  <input
+                    id="cs-tags"
+                    value={tagDraft}
+                    onChange={(e) => setTagDraft(e.target.value)}
+                    onKeyDown={onTagKey}
+                    onBlur={() => tagDraft && addTag(tagDraft)}
+                    placeholder={tags.length ? '' : 'Type a tag and press Enter'}
+                  />
+                </div>
               </div>
             </div>
           </section>
 
           {/* Visibility & schedule */}
-          <section className="sl-form-card">
-            <h2>Visibility</h2>
-            <div className="sl-choice-grid">
-              {VISIBILITY.map((v) => (
-                <label key={v.value} className={`sl-choice ${visibility === v.value ? 'on' : ''}`}>
-                  <input
-                    type="radio"
-                    name="visibility"
-                    value={v.value}
-                    checked={visibility === v.value}
-                    onChange={() => setVisibility(v.value)}
-                  />
-                  <v.icon size={18} />
-                  <b>{v.label}</b>
-                  <small>{v.hint}</small>
-                </label>
-              ))}
-            </div>
-            <Toggle
-              checked={scheduled}
-              onChange={setScheduled}
-              label="Schedule for later"
-              hint="Show it as upcoming with a start time. You can still go live any time."
-            />
-            {scheduled && (
-              <div className="sl-field" style={{ marginTop: 10 }}>
-                <label className="sl-label" htmlFor="cs-when">
-                  Start time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
-                </label>
-                <input
-                  id="cs-when"
-                  type="datetime-local"
-                  className="sl-input"
-                  value={when}
-                  min={toLocalInput(new Date())}
-                  onChange={(e) => setWhen(e.target.value)}
-                />
+          <section className="sl-sec sl-form-sec">
+            <h2 className="sl-sec-head">
+              <Eye size={16} /> Visibility
+            </h2>
+            <div className="sl-sec-card sl-form-body">
+              <div className="sl-choice-grid">
+                {VISIBILITY.map((v) => (
+                  <label
+                    key={v.value}
+                    className={`sl-choice ${visibility === v.value ? 'on' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="visibility"
+                      value={v.value}
+                      checked={visibility === v.value}
+                      onChange={() => setVisibility(v.value)}
+                    />
+                    <v.icon size={18} />
+                    <b>{v.label}</b>
+                    <small>{v.hint}</small>
+                  </label>
+                ))}
               </div>
-            )}
+              <Toggle
+                checked={scheduled}
+                onChange={setScheduled}
+                label="Schedule for later"
+                hint="Show it as upcoming with a start time. You can still go live any time."
+              />
+              {scheduled && (
+                <div className="sl-field" style={{ marginTop: 10 }}>
+                  <label className="sl-label" htmlFor="cs-when">
+                    Start time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
+                  </label>
+                  <input
+                    id="cs-when"
+                    type="datetime-local"
+                    className="sl-input"
+                    value={when}
+                    min={toLocalInput(new Date())}
+                    onChange={(e) => setWhen(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
           </section>
 
           {/* Audience */}
-          <section className="sl-form-card">
-            <h2>Audience</h2>
-            <Toggle
-              checked={isMature}
-              onChange={setIsMature}
-              label="Restrict to viewers 18+"
-              hint="Age-restricted content gets a warning before viewers can watch."
-            />
-            <Toggle
-              checked={paidPromotion}
-              onChange={setPaidPromotion}
-              label="Includes paid promotion"
-              hint="Sponsorships, endorsements or product placement. Viewers see a disclosure."
-            />
+          <section className="sl-sec sl-form-sec">
+            <h2 className="sl-sec-head">
+              <Users size={16} /> Audience
+            </h2>
+            <div className="sl-sec-card sl-form-body">
+              <Toggle
+                checked={isMature}
+                onChange={setIsMature}
+                label="Restrict to viewers 18+"
+                hint="Age-restricted content gets a warning before viewers can watch."
+              />
+              <Toggle
+                checked={paidPromotion}
+                onChange={setPaidPromotion}
+                label="Includes paid promotion"
+                hint="Sponsorships, endorsements or product placement. Viewers see a disclosure."
+              />
+            </div>
           </section>
 
           {/* Replay */}
-          <section className="sl-form-card">
-            <h2>Replay & chat</h2>
-            <Toggle
-              checked={recordReplay}
-              onChange={setRecordReplay}
-              label="Save a replay"
-              hint="Record the broadcast in all qualities so viewers can watch it after it ends."
-            />
-            <p className="sl-field-hint" style={{ marginTop: 8 }}>
-              Chat rules (slow mode, followers-only, links) apply to all your streams. Change them
-              in{' '}
-              <Link href="/studio/moderation" className="sl-link">
-                Moderation
-              </Link>
-              .
-            </p>
+          <section className="sl-sec sl-form-sec">
+            <h2 className="sl-sec-head">
+              <Clapperboard size={16} /> Replay & chat
+            </h2>
+            <div className="sl-sec-card sl-form-body">
+              <Toggle
+                checked={recordReplay}
+                onChange={setRecordReplay}
+                label="Save a replay"
+                hint="Record the broadcast in all qualities so viewers can watch it after it ends."
+              />
+              <p className="sl-field-hint" style={{ marginTop: 8 }}>
+                Chat rules (slow mode, followers-only, links) apply to all your streams. Change them
+                in{' '}
+                <Link href="/studio/moderation" className="sl-link">
+                  Moderation
+                </Link>
+                .
+              </p>
+            </div>
           </section>
         </div>
 
         {/* Preview + actions */}
         <aside className="sl-create-side">
-          <div className="sl-form-card sl-preview-card">
-            <h2>Preview</h2>
-            <div className="sl-preview-thumb">
-              {thumbUrl ? (
-                <img src={thumbUrl} alt="" />
-              ) : (
-                <span>
-                  <Video size={26} />
-                  Live frame
-                </span>
-              )}
-              {scheduleIso ? (
-                <span className="sl-preview-badge">Upcoming</span>
-              ) : (
-                <span className="sl-preview-badge live">Live</span>
-              )}
-            </div>
-            <div className="sl-preview-meta">
-              {user && <Avatar name={user.username} size={34} src={user.avatarUrl} />}
-              <div>
-                <b>{title.trim() || 'Your stream title'}</b>
-                <small>
-                  {user?.username}
-                  {category ? ` · ${category.name}` : ''}
-                </small>
+          <section className="sl-sec sl-form-sec">
+            <h2 className="sl-sec-head">
+              <MonitorPlay size={16} /> Preview
+            </h2>
+            <div className="sl-sec-card sl-form-body sl-preview-card">
+              <div className="sl-preview-thumb">
+                {thumbUrl ? (
+                  <img src={thumbUrl} alt="" />
+                ) : (
+                  <span>
+                    <Video size={26} />
+                    Live frame
+                  </span>
+                )}
+                {scheduleIso ? (
+                  <span className="sl-preview-badge">Upcoming</span>
+                ) : (
+                  <span className="sl-preview-badge live">Live</span>
+                )}
               </div>
-            </div>
-            <ul className="sl-preview-facts">
-              <li>
-                {VISIBILITY.find((v) => v.value === visibility)?.label}
-                {language ? ` · ${LANGUAGES.find(([v]) => v === language)?.[1] ?? language}` : ''}
-              </li>
-              {scheduleIso && (
+              <div className="sl-preview-meta">
+                {user && <Avatar name={user.username} size={34} src={user.avatarUrl} />}
+                <div>
+                  <b>{title.trim() || 'Your stream title'}</b>
+                  <small>
+                    {user?.username}
+                    {category ? ` · ${category.name}` : ''}
+                  </small>
+                </div>
+              </div>
+              <ul className="sl-preview-facts">
                 <li>
-                  <CalendarClock size={14} /> {new Date(scheduleIso).toLocaleString()}
+                  {VISIBILITY.find((v) => v.value === visibility)?.label}
+                  {language ? ` · ${LANGUAGES.find(([v]) => v === language)?.[1] ?? language}` : ''}
                 </li>
-              )}
-              {isMature && <li>18+ only</li>}
-              {paidPromotion && <li>Includes paid promotion</li>}
-              <li>{recordReplay ? 'Replay will be saved' : 'No replay'}</li>
-            </ul>
-            <div className="sl-create-actions">
-              {editing ? (
-                <>
-                  <button
-                    type="submit"
-                    className="sl-btn sl-btn-primary sl-btn-lg"
-                    disabled={!!busy}
-                  >
-                    {busy ? 'Saving…' : 'Save changes'}
-                  </button>
-                  <Link href={`/studio/${stream.id}`} className="sl-btn sl-btn-lg">
-                    <Radio size={16} />
-                    Open stream manager
-                  </Link>
-                </>
-              ) : (
-                <>
-                  {scheduled ? (
+                {scheduleIso && (
+                  <li>
+                    <CalendarClock size={14} /> {new Date(scheduleIso).toLocaleString()}
+                  </li>
+                )}
+                {isMature && <li>18+ only</li>}
+                {paidPromotion && <li>Includes paid promotion</li>}
+                <li>{recordReplay ? 'Replay will be saved' : 'No replay'}</li>
+              </ul>
+              <div className="sl-create-actions">
+                {editing ? (
+                  <>
                     <button
                       type="submit"
                       className="sl-btn sl-btn-primary sl-btn-lg"
                       disabled={!!busy}
                     >
-                      <CalendarClock size={16} />
-                      {busy === 'create' ? 'Scheduling…' : 'Schedule stream'}
+                      {busy ? 'Saving…' : 'Save changes'}
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="sl-btn sl-btn-primary sl-btn-lg"
-                      disabled={!!busy}
-                      onClick={() => void submit('live')}
-                    >
+                    <Link href={`/studio/${stream.id}`} className="sl-btn sl-btn-lg">
                       <Radio size={16} />
-                      {busy === 'live' ? 'Creating…' : 'Create and go live'}
-                    </button>
-                  )}
-                  {!scheduled && (
-                    <button type="submit" className="sl-btn sl-btn-lg" disabled={!!busy}>
-                      {busy === 'create' ? 'Saving…' : 'Save for later'}
-                    </button>
-                  )}
-                </>
-              )}
+                      Open stream manager
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    {scheduled ? (
+                      <button
+                        type="submit"
+                        className="sl-btn sl-btn-primary sl-btn-lg"
+                        disabled={!!busy}
+                      >
+                        <CalendarClock size={16} />
+                        {busy === 'create' ? 'Scheduling…' : 'Schedule stream'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="sl-btn sl-btn-primary sl-btn-lg"
+                        disabled={!!busy}
+                        onClick={() => void submit('live')}
+                      >
+                        <Radio size={16} />
+                        {busy === 'live' ? 'Creating…' : 'Create and go live'}
+                      </button>
+                    )}
+                    {!scheduled && (
+                      <button type="submit" className="sl-btn sl-btn-lg" disabled={!!busy}>
+                        {busy === 'create' ? 'Saving…' : 'Save for later'}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
+          </section>
         </aside>
       </div>
     </form>
