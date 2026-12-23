@@ -1,45 +1,33 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  BarChart3,
   Bell,
   BellOff,
-  CalendarDays,
   Clapperboard,
-  Clock,
-  ExternalLink,
   Eye,
+  EyeOff,
   Flag,
   Heart,
+  ImagePlus,
+  Link2,
   Lock,
   MoreHorizontal,
   Pencil,
-  Radio,
-  Search,
   Share2,
   ShieldCheck,
-  ThumbsUp,
-  UserX,
-  Users,
-  Video
+  Sparkles,
+  UserX
 } from 'lucide-react';
 import type { ChannelProfile, RecordingDTO } from '@streamline/types';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import {
-  Avatar,
-  EmptyState,
-  RecordingCard,
-  ThumbImage,
-  formatDuration,
-  formatViewers,
-  thumbStyle
-} from '@/components/app/ui';
+import { Avatar, EmptyState, RecordingCard, formatViewers, thumbStyle } from '@/components/app/ui';
 import { FollowButton } from '@/components/app/FollowButton';
-import { scheduleLabel } from '@/components/app/StreamNotices';
 import { ReportDialog } from '@/components/app/ReportDialog';
 import {
   CardGridSkeleton,
@@ -50,236 +38,57 @@ import {
   toast,
   useConfirm
 } from '@/components/app/primitives';
+import {
+  AboutAside,
+  Featured,
+  Sec,
+  SetupChecklist,
+  Upcoming,
+  setupComplete,
+  useSetupHidden,
+  relDay
+} from '@/components/channel/parts';
+import { ReplaysTab } from '@/components/channel/ReplaysTab';
 
-type Tab = 'home' | 'replays' | 'upcoming' | 'liked' | 'about';
-type Sort = 'latest' | 'popular' | 'oldest';
+type Tab = 'home' | 'replays' | 'liked';
 
-const hours = (s: number) => {
-  const h = s / 3600;
-  return h >= 10
-    ? `${Math.round(h)} h`
-    : h >= 1
-      ? `${h.toFixed(1)} h`
-      : `${Math.round(s / 60)} min`;
-};
+/** Replays on Home: the latest broadcast is featured, then six more, then popular ones not shown yet. */
+const SHELF = 6;
 
-function Hero({ channel, latest }: { channel: ChannelProfile; latest: RecordingDTO | undefined }) {
-  const live = channel.liveStream;
-  if (live) {
-    return (
-      <Link href={`/watch/${live.id}`} className="sl-ch-hero live">
-        <span className="sl-ch-hero-thumb sl-thumb" style={thumbStyle(live.id)}>
-          <ThumbImage src={live.thumbnailUrl} live />
-          <span className="sl-ch-hero-badges">
-            <span className="sl-badge sl-badge-live">Live</span>
-            <span className="sl-badge sl-badge-dark">
-              <Eye size={12} /> {formatViewers(live.viewerCount)} watching
-            </span>
-          </span>
-        </span>
-        <span className="sl-ch-hero-info">
-          <small className="sl-ch-hero-kicker">
-            <Radio size={14} /> Live now
-          </small>
-          <b>{live.title}</b>
-          <span className="sl-muted">
-            {live.category ? `${live.category.name} · ` : ''}
-            {live.startedAt
-              ? `started ${new Date(live.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-              : ''}
-          </span>
-          {live.description && <p>{live.description}</p>}
-          <span className="sl-btn sl-btn-primary">Watch live</span>
-        </span>
-      </Link>
-    );
-  }
-  if (!latest) return null;
-  return (
-    <Link href={`/vod/${latest.id}`} className="sl-ch-hero">
-      <span className="sl-ch-hero-thumb sl-thumb" style={thumbStyle(latest.streamId)}>
-        <ThumbImage src={latest.thumbnailUrl} />
-        <span className="sl-thumb-bl">{formatDuration(latest.durationSeconds)}</span>
-      </span>
-      <span className="sl-ch-hero-info">
-        <small className="sl-ch-hero-kicker">
-          <Clapperboard size={14} /> Latest replay
-        </small>
-        <b>{latest.title}</b>
-        <span className="sl-muted">
-          {formatViewers(latest.viewCount)} views ·{' '}
-          {new Date(latest.startedAt).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric'
-          })}
-          {latest.category ? ` · ${latest.category.name}` : ''}
-        </span>
-        {latest.description && <p>{latest.description}</p>}
-        <span className="sl-btn">Watch replay</span>
-      </span>
-    </Link>
-  );
-}
-
-function Shelf({
-  title,
-  items,
-  onAll
-}: {
-  title: string;
-  items: RecordingDTO[];
-  onAll?: () => void;
-}) {
-  if (items.length === 0) return null;
-  return (
-    <section className="sl-ch-shelf">
-      <div className="sl-section-head">
-        <h2>{title}</h2>
-        {onAll && (
-          <button type="button" className="sl-panel-link" onClick={onAll}>
-            See all
-          </button>
-        )}
-      </div>
-      <div className="sl-vgrid">
-        {items.map((r) => (
-          <RecordingCard key={r.id} recording={r} hideCreator />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function UpcomingList({ channel }: { channel: ChannelProfile }) {
-  return (
-    <div className="sl-upcoming-cards">
-      {channel.upcoming.map((u) => {
-        const d = new Date(u.scheduledFor!);
-        return (
-          <Link key={u.id} href={`/watch/${u.id}`} className="sl-upcoming-card">
-            <span className="sl-upcoming-date">
-              <b>{d.getDate()}</b>
-              {d.toLocaleDateString(undefined, { month: 'short' })}
-            </span>
-            <span className="sl-upcoming-text">
-              <b>{u.title}</b>
-              <small>
-                {scheduleLabel(u.scheduledFor!)}
-                {u.category ? ` · ${u.category.name}` : ''}
-                {u.isMature ? ' · 18+' : ''}
-              </small>
-            </span>
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
-function ReplaysTab({ username }: { username: string }) {
-  const [sort, setSort] = useState<Sort>('latest');
-  const [q, setQ] = useState('');
-  const [term, setTerm] = useState('');
-  const [limit, setLimit] = useState(24);
-  useEffect(() => {
-    const t = setTimeout(() => setTerm(q.trim()), 250);
-    return () => clearTimeout(t);
-  }, [q]);
-  const { data, isLoading } = useQuery({
-    queryKey: ['channel', username, 'replays', sort, term, limit],
-    queryFn: () => api.recordings.list({ creator: username, sort, q: term || undefined, limit })
-  });
-  return (
-    <>
-      <div className="sl-ch-toolbar">
-        <div className="sl-filter-tabs" role="tablist" aria-label="Sort replays">
-          {(
-            [
-              ['latest', 'Latest'],
-              ['popular', 'Popular'],
-              ['oldest', 'Oldest']
-            ] as [Sort, string][]
-          ).map(([v, l]) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={sort === v}
-              className={sort === v ? 'on' : ''}
-              onClick={() => setSort(v)}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-        <label className="sl-content-search">
-          <Search size={15} />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search this channel"
-            aria-label="Search this channel's replays"
-          />
-        </label>
-      </div>
-      {isLoading ? (
-        <CardGridSkeleton count={8} />
-      ) : !data || data.recordings.length === 0 ? (
-        <EmptyState title={term ? `No replays match “${term}”.` : 'No replays yet.'} />
-      ) : (
-        <>
-          <div className="sl-vgrid">
-            {data.recordings.map((r) => (
-              <RecordingCard key={r.id} recording={r} hideCreator />
-            ))}
-          </div>
-          {data.total > data.recordings.length && (
-            <button
-              type="button"
-              className="sl-btn sl-ch-more"
-              onClick={() => setLimit((l) => Math.min(l + 24, 50))}
-            >
-              Show more
-            </button>
-          )}
-        </>
-      )}
-    </>
-  );
-}
-
-function LikedTab({ channel }: { channel: ChannelProfile }) {
+function LikedTab({ channel, self }: { channel: ChannelProfile; self: boolean }) {
   const { data, isLoading } = useQuery({
     queryKey: ['channel', channel.username, 'likes'],
     queryFn: () => api.users.likes(channel.username, 48)
   });
   return (
     <>
-      {channel.isSelf && (
-        <div className="sl-ch-note">
+      {self && (
+        <div className="sl-chx-note">
           <Lock size={15} />
           <span>
-            Your liked replays. Others can see this tab only if you turn on{' '}
-            <b>Show liked replays on my channel</b> in{' '}
-            <Link href="/settings/privacy">Settings → Privacy</Link>.
+            Only you can see this tab unless you turn on <b>Show liked replays on my channel</b> in{' '}
+            <Link href="/settings/privacy#visibility">Privacy settings</Link>.
           </span>
         </div>
       )}
       {isLoading ? (
         <CardGridSkeleton count={4} />
       ) : !data || data.length === 0 ? (
-        <EmptyState
-          title={channel.isSelf ? 'Replays you like show up here.' : 'No liked replays yet.'}
-        >
-          {channel.isSelf && (
-            <Link href="/browse" className="sl-btn" style={{ marginTop: 12 }}>
-              Find something to watch
-            </Link>
-          )}
-        </EmptyState>
+        <div className="sl-sec">
+          <div className="sl-sec-card sl-sec-empty">
+            <span className="sl-sec-empty-ic">
+              <Heart size={18} />
+            </span>
+            <b>{self ? 'Replays you like show up here' : 'No liked replays yet'}</b>
+            {self && (
+              <Link href="/browse" className="sl-btn sl-btn-sm" style={{ marginTop: 10 }}>
+                Find something to watch
+              </Link>
+            )}
+          </div>
+        </div>
       ) : (
-        <div className="sl-vgrid">
+        <div className="sl-vgrid sl-chx-grid">
           {data.map((r) => (
             <RecordingCard key={r.id} recording={r} />
           ))}
@@ -289,74 +98,99 @@ function LikedTab({ channel }: { channel: ChannelProfile }) {
   );
 }
 
-function AboutTab({ channel }: { channel: ChannelProfile }) {
-  const s = channel.stats;
-  const facts: [React.ReactNode, string, string][] = [
-    [
-      <CalendarDays key="j" size={16} />,
-      'Joined',
-      new Date(channel.createdAt).toLocaleDateString(undefined, {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-      })
-    ],
-    [<Users key="f" size={16} />, 'Followers', channel.followerCount.toLocaleString()],
-    [<Eye key="v" size={16} />, 'Total views', s.totalViews.toLocaleString()],
-    [<ThumbsUp key="l" size={16} />, 'Likes received', s.totalLikes.toLocaleString()],
-    [<Video key="r" size={16} />, 'Replays', s.replays.toLocaleString()],
-    [<Clock key="h" size={16} />, 'Streamed', hours(s.streamedSeconds)]
-  ];
+function HomeTab({
+  channel,
+  self,
+  recent,
+  popular,
+  onAll,
+  onTopic,
+  refetch
+}: {
+  channel: ChannelProfile;
+  self: boolean;
+  recent: RecordingDTO[] | undefined;
+  popular: RecordingDTO[] | undefined;
+  onAll: () => void;
+  onTopic: (slug: string) => void;
+  refetch: () => void;
+}) {
+  const live = channel.liveStream;
+  const list = recent ?? [];
+  const featured = live ? undefined : list[0];
+  const shelf = list.slice(live ? 0 : 1, (live ? 0 : 1) + SHELF);
+  // Never show a replay twice on Home.
+  const shown = new Set([featured?.id, ...shelf.map((r) => r.id)]);
+  const more = (popular ?? []).filter((r) => !shown.has(r.id)).slice(0, 3);
+  const name = channel.displayName || channel.username;
+  const { hidden: setupHidden } = useSetupHidden();
+  // The owner's setup list already says "Do your first broadcast"; don't say it twice.
+  const empty =
+    !live &&
+    !!recent &&
+    list.length === 0 &&
+    channel.upcoming.length === 0 &&
+    (!self || setupHidden || setupComplete(channel));
+
   return (
-    <div className="sl-ch-about">
-      <section className="sl-panel">
-        <h2>About</h2>
-        {channel.bio ? (
-          <p className="sl-ch-about-bio">{channel.bio}</p>
+    <div className="sl-chx-home">
+      <div className="sl-chx-main">
+        {self && <SetupChecklist channel={channel} />}
+        {!recent && !live ? (
+          <Skeleton height={230} radius={16} />
         ) : (
-          <p className="sl-muted">This channel hasn&apos;t added a description yet.</p>
+          <Featured live={live} latest={featured} />
         )}
-        {channel.topCategories.length > 0 && (
-          <>
-            <h3>Streams about</h3>
-            <div className="sl-ch-chips">
-              {channel.topCategories.map((c) => (
-                <Link key={c.slug} href={`/browse?category=${c.slug}`} className="sl-vod-chip">
-                  {c.name}
-                </Link>
-              ))}
+        <Upcoming channel={channel} self={self} onChanged={refetch} />
+        {shelf.length > 0 && (
+          <Sec
+            icon={<Clapperboard size={16} />}
+            title="More replays"
+            action={
+              channel.stats.replays > shelf.length + (featured ? 1 : 0) ? (
+                <button type="button" className="sl-chx-link" onClick={onAll}>
+                  See all {channel.stats.replays}
+                </button>
+              ) : undefined
+            }
+          >
+            <div className="sl-sec-card sl-chx-shelf">
+              <div className="sl-vgrid sl-chx-grid">
+                {shelf.map((r) => (
+                  <RecordingCard key={r.id} recording={r} hideCreator />
+                ))}
+              </div>
             </div>
-          </>
+          </Sec>
         )}
-        {channel.links.length > 0 && (
-          <>
-            <h3>Links</h3>
-            <ul className="sl-ch-linklist">
-              {channel.links.map((l) => (
-                <li key={l.url}>
-                  <a href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc">
-                    <ExternalLink size={14} />
-                    <b>{l.label}</b>
-                    <span>{l.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </>
+        {more.length > 0 && (
+          <Sec icon={<Sparkles size={16} />} title="Most watched">
+            <div className="sl-sec-card sl-chx-shelf">
+              <div className="sl-vgrid sl-chx-grid">
+                {more.map((r) => (
+                  <RecordingCard key={r.id} recording={r} hideCreator />
+                ))}
+              </div>
+            </div>
+          </Sec>
         )}
-      </section>
-      <section className="sl-panel">
-        <h2>Stats</h2>
-        <ul className="sl-ch-facts">
-          {facts.map(([icon, k, v]) => (
-            <li key={k}>
-              {icon}
-              <span>{k}</span>
-              <b>{v}</b>
-            </li>
-          ))}
-        </ul>
-      </section>
+        {empty && (
+          <div className="sl-sec">
+            <div className="sl-sec-card sl-sec-empty sl-chx-empty">
+              <span className="sl-sec-empty-ic">
+                <Clapperboard size={18} />
+              </span>
+              <b>{self ? 'Nothing here yet' : `${name} hasn't streamed yet`}</b>
+              <span>
+                {self
+                  ? 'Your broadcasts are saved as replays and show up here. Use Go live at the top of the page to start.'
+                  : 'Follow to get a notification when they go live.'}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+      <AboutAside channel={channel} self={self} onTopic={onTopic} />
     </div>
   );
 }
@@ -370,46 +204,35 @@ function Channel() {
   const confirm = useConfirm();
   const { user } = useSession();
   const [reporting, setReporting] = useState(false);
-  const [bioOpen, setBioOpen] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const key = username.toLowerCase();
 
   const {
     data: channel,
     error,
     refetch
   } = useQuery({
-    queryKey: ['channel', username.toLowerCase(), user?.id ?? 'anon'],
+    queryKey: ['channel', key, user?.id ?? 'anon'],
     queryFn: () => api.users.channel(username),
     refetchInterval: 15_000,
     retry: false
   });
   const { data: latest } = useQuery({
-    queryKey: ['channel', username.toLowerCase(), 'latest'],
-    queryFn: () =>
-      api.recordings.list({ creator: username.toLowerCase(), sort: 'latest', limit: 8 }),
+    queryKey: ['channel', key, 'latest'],
+    queryFn: () => api.recordings.list({ creator: key, sort: 'latest', limit: SHELF + 1 }),
     enabled: !!channel
   });
   const { data: popular } = useQuery({
-    queryKey: ['channel', username.toLowerCase(), 'popular'],
-    queryFn: () =>
-      api.recordings.list({ creator: username.toLowerCase(), sort: 'popular', limit: 4 }),
-    enabled: !!channel && channel.stats.replays > 8
+    queryKey: ['channel', key, 'popular'],
+    queryFn: () => api.recordings.list({ creator: key, sort: 'popular', limit: SHELF + 4 }),
+    enabled: !!channel && channel.stats.replays > SHELF + 1
   });
-
-  const tabParam = params.get('tab') as Tab | null;
-  const tabs: [Tab, string, number | null][] = channel
-    ? [
-        ['home', 'Home', null],
-        ['replays', 'Replays', channel.stats.replays],
-        ...(channel.upcoming.length
-          ? [['upcoming', 'Upcoming', channel.upcoming.length] as [Tab, string, number]]
-          : []),
-        ...(channel.likesVisible ? [['liked', 'Liked', null] as [Tab, string, null]] : []),
-        ['about', 'About', null]
-      ]
-    : [];
-  const tab: Tab = tabs.some(([t]) => t === tabParam) ? tabParam! : 'home';
-  const go = (t: Tab) =>
-    router.replace(t === 'home' ? pathname : `${pathname}?tab=${t}`, { scroll: false });
+  // While the owner previews their channel, hide Liked unless it is public.
+  const { data: prefs } = useQuery({
+    queryKey: ['account', 'preferences'],
+    queryFn: api.account.preferences,
+    enabled: !!channel?.isSelf && preview
+  });
 
   if (error) {
     return (
@@ -431,23 +254,49 @@ function Channel() {
   if (!channel)
     return (
       <div role="status" aria-label="Loading channel">
-        <Skeleton height={260} radius={24} style={{ marginBottom: 24 }} />
+        <Skeleton height={190} radius={16} style={{ marginBottom: 80 }} />
         <CardGridSkeleton count={4} />
       </div>
     );
 
+  const self = channel.isSelf && !preview;
   const live = channel.liveStream;
   const name = channel.displayName || channel.username;
-  const recent = latest?.recordings ?? [];
+  const likesTab = self || (channel.isSelf ? !!prefs?.privacy.showLikes : channel.likesVisible);
+  const tabs: [Tab, string, number | null][] = [
+    ['home', 'Home', null],
+    ...(channel.stats.replays > 0
+      ? [['replays', 'Replays', channel.stats.replays] as [Tab, string, number]]
+      : []),
+    ...(likesTab ? [['liked', 'Liked', null] as [Tab, string, null]] : [])
+  ];
+  const tabParam = params.get('tab') as Tab | null;
+  const tab: Tab = tabs.some(([t]) => t === tabParam) ? tabParam! : 'home';
+  const topicParam = params.get('topic');
+  const topic = channel.topCategories.some((c) => c.slug === topicParam) ? topicParam : null;
+  const nav = (patch: { tab?: Tab; category?: string | null }) => {
+    const next = new URLSearchParams(params.toString());
+    if (patch.tab === 'home') next.delete('tab');
+    else if (patch.tab) next.set('tab', patch.tab);
+    if (patch.tab && patch.tab !== 'replays') next.delete('topic');
+    if (patch.category) next.set('topic', patch.category);
+    else if ('category' in patch) next.delete('topic');
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  const lastLive = latest?.recordings[0]?.startedAt;
+  const url =
+    typeof window !== 'undefined' ? `${window.location.origin}/channel/${channel.username}` : '';
+
+  const copyLink = async () => {
+    await navigator.clipboard?.writeText(url);
+    toast.success('Channel link copied.');
+  };
   const share = async () => {
-    const url = `${window.location.origin}/channel/${channel.username}`;
     try {
       if (typeof navigator.share === 'function')
         await navigator.share({ title: `${name} on StreamLine`, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        toast.success('Channel link copied.');
-      }
+      else await copyLink();
     } catch {
       /* cancelled */
     }
@@ -482,92 +331,105 @@ function Channel() {
   };
 
   return (
-    <div className="sl-ch">
-      <header className="sl-ch-header">
+    <div className="sl-chx">
+      {preview && (
+        <div className="sl-chx-preview" role="status">
+          <Eye size={16} />
+          <span>You&apos;re seeing your channel the way visitors see it.</span>
+          <button type="button" className="sl-btn sl-btn-sm" onClick={() => setPreview(false)}>
+            <EyeOff size={14} /> Exit preview
+          </button>
+        </div>
+      )}
+
+      <header className="sl-chx-head">
         <div
-          className="sl-ch-banner"
+          className={`sl-chx-banner${channel.bannerUrl ? '' : ' empty'}`}
           style={channel.bannerUrl ? undefined : thumbStyle(channel.username)}
         >
           {channel.bannerUrl && <img src={channel.bannerUrl} alt="" />}
-          {channel.isSelf && (
-            <Link href="/settings/channel" className="sl-btn sl-btn-sm sl-ch-banner-edit">
-              <Pencil size={13} /> {channel.bannerUrl ? 'Change banner' : 'Add a banner'}
+          {self && (
+            <Link href="/settings/channel#banner" className="sl-chx-banner-edit">
+              {channel.bannerUrl ? <Pencil size={14} /> : <ImagePlus size={14} />}
+              {channel.bannerUrl ? 'Change banner' : 'Add a banner'}
             </Link>
           )}
         </div>
-        <div className="sl-ch-id">
-          <span className={`sl-ch-avatar${live ? ' live' : ''}`}>
-            <Avatar name={channel.username} size={112} src={channel.avatarUrl} />
-            {live && <span className="sl-ch-avatar-live">LIVE</span>}
-          </span>
-          <div className="sl-ch-text">
+
+        <div className="sl-chx-id">
+          <Link
+            href={live ? `/watch/${live.id}` : `/channel/${channel.username}`}
+            className={`sl-chx-avatar${live ? ' live' : ''}`}
+            aria-label={live ? `${name} is live. Watch now` : name}
+            tabIndex={live ? 0 : -1}
+          >
+            <Avatar name={channel.username} size={104} src={channel.avatarUrl} />
+            {live && <span className="sl-chx-avatar-live">Live</span>}
+          </Link>
+          <div className="sl-chx-text">
             <h1>
               {name}
               {channel.isStaff && (
-                <span className="sl-ch-staff" title="StreamLine team">
-                  <ShieldCheck size={15} /> StreamLine team
+                <span className="sl-chx-staff" title="Member of the StreamLine team">
+                  <ShieldCheck size={14} /> StreamLine team
                 </span>
               )}
             </h1>
-            <p className="sl-ch-meta">
+            <p className="sl-chx-meta">
               <span>@{channel.username}</span>
               <span>
-                <b>{formatViewers(channel.followerCount)}</b> follower
-                {channel.followerCount === 1 ? '' : 's'}
+                <b>{formatViewers(channel.followerCount)}</b>{' '}
+                {channel.followerCount === 1 ? 'follower' : 'followers'}
               </span>
-              <span>
-                <b>{formatViewers(channel.stats.replays)}</b> replay
-                {channel.stats.replays === 1 ? '' : 's'}
-              </span>
-              <span>
-                <b>{formatViewers(channel.stats.totalViews)}</b> view
-                {channel.stats.totalViews === 1 ? '' : 's'}
-              </span>
+              {live ? (
+                <span className="sl-chx-meta-live">Live now</span>
+              ) : lastLive ? (
+                <span>Last live {relDay(lastLive)}</span>
+              ) : null}
             </p>
-            {channel.bio && (
-              <button
-                type="button"
-                className={`sl-ch-bio${bioOpen ? ' open' : ''}`}
-                onClick={() => setBioOpen((o) => !o)}
-                title={bioOpen ? 'Show less' : 'Show more'}
-              >
-                {channel.bio}
-              </button>
-            )}
-            {channel.links.length > 0 && (
-              <div className="sl-channel-links">
-                {channel.links.slice(0, 3).map((l) => (
-                  <a
-                    key={l.url}
-                    href={l.url}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow ugc"
-                  >
-                    <ExternalLink size={13} /> {l.label}
-                  </a>
-                ))}
-                {channel.links.length > 3 && (
-                  <button type="button" className="sl-ch-morelinks" onClick={() => go('about')}>
-                    +{channel.links.length - 3} more
-                  </button>
-                )}
-              </div>
-            )}
           </div>
-          <div className="sl-ch-actions">
-            {channel.isSelf ? (
+          <div className="sl-chx-actions">
+            {self ? (
               <>
                 <Link href="/settings" className="sl-btn">
-                  <Pencil size={15} /> Edit channel
+                  <Pencil size={15} /> Customize channel
                 </Link>
-                <Link href="/studio" className="sl-btn">
-                  <Clapperboard size={15} /> Creator Studio
-                </Link>
-                <Link href="/studio/streams/new" className="sl-btn sl-btn-primary">
-                  <Video size={15} /> Go live
-                </Link>
+                <button
+                  type="button"
+                  className="sl-btn sl-chx-icon"
+                  onClick={() => void share()}
+                  aria-label="Share channel"
+                >
+                  <Share2 size={16} />
+                </button>
+                <Menu
+                  width={220}
+                  trigger={
+                    <button
+                      type="button"
+                      className="sl-btn sl-chx-icon"
+                      aria-label="More channel options"
+                    >
+                      <MoreHorizontal size={16} />
+                    </button>
+                  }
+                >
+                  <MenuItem icon={<Eye size={15} />} onSelect={() => setPreview(true)}>
+                    View as a visitor
+                  </MenuItem>
+                  <MenuItem icon={<Link2 size={15} />} onSelect={() => void copyLink()}>
+                    Copy channel link
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem icon={<Clapperboard size={15} />} href="/studio/recordings">
+                    Manage replays
+                  </MenuItem>
+                  <MenuItem icon={<BarChart3 size={15} />} href="/studio/analytics">
+                    Channel analytics
+                  </MenuItem>
+                </Menu>
               </>
-            ) : (
+            ) : channel.isSelf ? null : (
               <>
                 <FollowButton
                   key={`${channel.username}-${channel.isFollowing}`}
@@ -578,7 +440,7 @@ function Channel() {
                 {channel.isFollowing && (
                   <button
                     type="button"
-                    className={`sl-btn sl-ch-bell${channel.notifyLive ? ' on' : ''}`}
+                    className={`sl-btn sl-chx-icon${channel.notifyLive ? ' on' : ''}`}
                     onClick={() => void toggleBell()}
                     aria-pressed={!!channel.notifyLive}
                     aria-label={
@@ -593,7 +455,7 @@ function Channel() {
                 )}
                 <button
                   type="button"
-                  className="sl-btn"
+                  className="sl-btn sl-chx-icon"
                   onClick={() => void share()}
                   aria-label="Share channel"
                 >
@@ -601,13 +463,16 @@ function Channel() {
                 </button>
                 {user && (
                   <Menu
-                    width={200}
+                    width={210}
                     trigger={
-                      <button type="button" className="sl-btn" aria-label="More">
+                      <button type="button" className="sl-btn sl-chx-icon" aria-label="More">
                         <MoreHorizontal size={16} />
                       </button>
                     }
                   >
+                    <MenuItem icon={<Link2 size={15} />} onSelect={() => void copyLink()}>
+                      Copy channel link
+                    </MenuItem>
                     <MenuItem icon={<Flag size={15} />} onSelect={() => setReporting(true)}>
                       Report channel
                     </MenuItem>
@@ -621,69 +486,43 @@ function Channel() {
             )}
           </div>
         </div>
-        <nav className="sl-ch-tabs" role="tablist" aria-label="Channel sections">
+
+        <nav className="sl-utabs sl-chx-tabs" aria-label="Channel sections">
           {tabs.map(([t, label, count]) => (
             <button
               key={t}
               type="button"
-              role="tab"
-              aria-selected={tab === t}
               className={tab === t ? 'on' : ''}
-              onClick={() => go(t)}
+              aria-current={tab === t ? 'page' : undefined}
+              onClick={() => nav({ tab: t })}
             >
-              {t === 'liked' && <Heart size={14} />}
               {label}
-              {count ? <span>{formatViewers(count)}</span> : null}
+              {count ? <span className="sl-utabs-n">{count}</span> : null}
             </button>
           ))}
         </nav>
       </header>
 
-      <div className="sl-ch-body">
+      <div className="sl-chx-body">
         {tab === 'home' && (
-          <>
-            <Hero channel={channel} latest={recent[0]} />
-            {channel.upcoming.length > 0 && (
-              <section>
-                <div className="sl-section-head">
-                  <h2>Upcoming</h2>
-                </div>
-                <UpcomingList channel={channel} />
-              </section>
-            )}
-            <Shelf
-              title="Latest replays"
-              items={recent.slice(live ? 0 : 1, live ? 8 : 9)}
-              onAll={channel.stats.replays > 8 ? () => go('replays') : undefined}
-            />
-            {popular && channel.stats.replays > 8 && (
-              <Shelf title="Most watched" items={popular.recordings} onAll={() => go('replays')} />
-            )}
-            {!live && recent.length === 0 && channel.upcoming.length === 0 && (
-              <EmptyState
-                title={channel.isSelf ? 'Your channel is ready.' : `${name} hasn't streamed yet.`}
-              >
-                <span className="sl-muted">
-                  {channel.isSelf
-                    ? 'Go live from your browser; your broadcasts are saved as replays here.'
-                    : 'Follow to get notified when they go live.'}
-                </span>
-                {channel.isSelf && (
-                  <Link
-                    href="/studio/streams/new"
-                    className="sl-btn sl-btn-primary sl-ch-empty-cta"
-                  >
-                    <Video size={15} /> Go live
-                  </Link>
-                )}
-              </EmptyState>
-            )}
-          </>
+          <HomeTab
+            channel={channel}
+            self={self}
+            recent={latest?.recordings}
+            popular={popular?.recordings}
+            onAll={() => nav({ tab: 'replays' })}
+            onTopic={(slug) => nav({ tab: 'replays', category: slug })}
+            refetch={() => void refetch()}
+          />
         )}
-        {tab === 'replays' && <ReplaysTab username={channel.username} />}
-        {tab === 'upcoming' && <UpcomingList channel={channel} />}
-        {tab === 'liked' && <LikedTab channel={channel} />}
-        {tab === 'about' && <AboutTab channel={channel} />}
+        {tab === 'replays' && (
+          <ReplaysTab
+            channel={channel}
+            topic={topic}
+            setTopic={(slug) => nav({ category: slug })}
+          />
+        )}
+        {tab === 'liked' && <LikedTab channel={channel} self={self} />}
       </div>
 
       {reporting && (
@@ -698,7 +537,7 @@ function Channel() {
 
 export default function ChannelPage() {
   return (
-    <Suspense fallback={<Skeleton height={260} radius={24} />}>
+    <Suspense fallback={<Skeleton height={190} radius={16} />}>
       <Channel />
     </Suspense>
   );

@@ -14,6 +14,39 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-23 — UI redesign 5: channel page (/channel/<username>)
+
+- **Type:** UI (web) and client-side features (no API changes)
+- **Status:** Implemented. Checked with screenshots and scripted browser runs. Branch `Shikhar/channel-redesign` (from `main` after PR #35); committed and opened as a PR.
+- **Changes made in this task:**
+  - **Rebuilt `app/(platform)/(viewer)/channel/[username]/page.tsx`** on the design-system patterns; new `components/channel/parts.tsx` and `components/channel/ReplaysTab.tsx`.
+  - **No more poster:** the large latest-replay hero is now a compact "Latest broadcast" (or "Live now") row: 360px thumbnail with title, views, date, category, description, Watch and peak viewers.
+  - **Nothing shown twice** (the user's request):
+    - Followers appear only in the header; views, likes, replays, hours streamed and join date only in About.
+    - Bio, links and categories appear only in the About column (they were in both the header and the About tab).
+    - On Home, the featured replay, "More replays" (6) and "Most watched" never repeat a replay (popular list is filtered by id).
+    - The About and Upcoming tabs were removed: About is the right-hand column on Home, upcoming streams are a Home section. Replays tab is hidden when there are none.
+    - Owner header drops Go live and Creator Studio (already in the top bar and sidebar).
+  - **Header:** shorter banner (130–200px) with Add/Change banner for the owner, avatar overlapping the banner (red ring and Live tag when live, links to the stream), name, staff badge, @handle, followers, "Live now" or "Last live today / 3 days ago".
+  - **Visitor actions:** Follow, live bell, Share (native share or copy), More menu (Copy link, Report, Block).
+  - **Owner actions:** Customize channel, Share, More menu (View as a visitor, Copy link, Manage replays, Channel analytics).
+  - **New features:**
+    - **View as a visitor** preview for the owner, with an exit bar; the Liked tab follows the owner's real privacy setting while previewing.
+    - **Set up your channel** checklist for the owner (photo, banner, bio, links, first broadcast) with progress; each step links to the matching settings group (uses the settings `#anchor` jump); can be hidden (localStorage `sl-ch-setup-hidden`).
+    - **Coming up** section with date tiles; visitors get "Get notified" (follows, or turns the bell on); the owner gets Manage and edit links.
+    - **Replays tab:** search with clear, sort (newest, most viewed, oldest), category chips from the channel's top categories, grid/list view (remembered in `sl-ch-view`), result count, Show more up to the API limit of 50 with an explanation after that.
+    - **About column:** bio with Show more, numbers, "Streams about" chips that open the Replays tab filtered by that category (`?tab=replays&topic=<slug>`), links with host names.
+  - **`styles/design-system.css`:** new "Channel" block (`.sl-chx-*`) and button support for `.sl-utabs`; overrides the global `dl/dd` grid and monospace styles from `globals.css` for the About numbers. Breakpoints at 1180px (About moves under the content, in columns) and 760px.
+- **Validation:**
+  - `pnpm typecheck`, `pnpm lint` (apps/web) pass; Prettier clean.
+  - **Screenshots** (headless Chrome, `next dev` :3100, API :4011, signed in as `uidemo`): `/channel/shikhar` as a follower at 1440px light, 1100px, 390px, and the Replays tab in dark; `/channel/uidemo` as the owner (setup checklist) and in visitor preview.
+  - **Scripted runs:** About category chip opens `?tab=replays&topic=education` with 1 result; list view; search "meow" gives 2 results; preview hides Liked (the test account's likes are private).
+  - **Fixed from the screenshots:** the name overlapped the banner; avatar initials lost centering; global `dl` styles split the About numbers into a grid in a monospace font; the filter param `category` also changed the top-bar category picker (renamed to `topic`); the owner's empty state repeated the checklist's first-broadcast step.
+  - Not checked: the live state (no one was live), and Get notified / bell / block clicks (they call existing endpoints unchanged).
+- **Known limitations:**
+  - The old `.sl-ch-*` rules in `app.css` are now unused and can be removed in a cleanup.
+  - Replays beyond the first 50 are reachable only through search or category filters (API `limit` max is 50 and there is no offset).
+
 ### 2026-12-23 — UI redesign 4: account settings (/settings) and platform settings (/admin/settings)
 
 - **Type:** UI (web) and small client-side features (no API changes)
