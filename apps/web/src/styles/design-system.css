@@ -5961,6 +5961,7 @@ label.sl-sg-row-text {
   margin-left: auto;
   display: flex;
   align-items: center;
+  font-size: 14px;
 }
 .sl-app .sl-chx-link {
   display: inline-flex;
@@ -6869,4 +6870,212 @@ label.sl-sg-row-text {
   background: #ffffff;
   border-color: #ffffff;
   color: #1b1b1a;
+}
+
+/* ==========================================================================
+   Explore, Following and Notifications
+   ========================================================================== */
+.sl-explore-filters {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 26px;
+}
+.sl-explore-filters .sl-chx-chips {
+  margin: 0;
+}
+.sl-app .sl-explore-filters .sl-chx-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+}
+.sl-explore-n {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--live-soft);
+  color: var(--live);
+  font-size: 12px;
+  font-weight: 500;
+}
+.sl-chx-chips button.on .sl-explore-n {
+  background: var(--live);
+  color: var(--live-ink);
+}
+.sl-explore-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--text-subtle);
+}
+.sl-app .sl-explore-tags button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sl-app .sl-explore-tags button:hover,
+.sl-app .sl-explore-tags button.on {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sl-explore-shelf {
+  padding: 14px;
+}
+.sl-explore-shelf .sl-sec-empty {
+  padding: 26px 16px;
+}
+.sl-sec-head .sl-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 4px var(--live-soft);
+}
+
+/* following */
+.sl-app .sl-follow-layout {
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 22px;
+}
+.sl-follow-main .sl-sec {
+  margin-bottom: 22px;
+}
+.sl-app .sl-rail {
+  padding: 6px;
+  border-radius: var(--r-section);
+  background: var(--section);
+  gap: 0;
+}
+.sl-rail .sl-sec-count em {
+  font-style: normal;
+  color: var(--live);
+}
+.sl-rail-card {
+  padding: 6px;
+  display: grid;
+  gap: 6px;
+}
+.sl-app .sl-rail-item:hover {
+  background: var(--section);
+}
+.sl-app .sl-suggest-grid {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+}
+.sl-app .sl-suggest {
+  padding: 18px 14px 14px;
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+.sl-app .sl-suggest-who b {
+  font-weight: 450;
+}
+
+/* notifications */
+.sl-notifs {
+  max-width: 960px;
+}
+.sl-notifs-body {
+  margin-top: 24px;
+}
+.sl-app .sl-notif {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  color: var(--text);
+  transition: background 0.15s;
+}
+.sl-notif + .sl-notif {
+  border-top: 1px solid var(--border);
+}
+.sl-app .sl-notif:hover {
+  background: var(--section);
+}
+.sl-notif-av {
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+}
+.sl-notif-av.live {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--live);
+}
+.sl-notif-av i {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--card);
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.sl-notif-ic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--section);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+.sl-notif-ic.warn {
+  background: var(--amber-soft);
+  border-color: transparent;
+  color: var(--amber);
+}
+.sl-notif-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.sl-notif-text b {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.sl-notif.unread .sl-notif-text b {
+  font-weight: 500;
+  color: var(--text);
+}
+.sl-notif-text span {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.sl-notif-text small {
+  font-size: 12.5px;
+  color: var(--text-subtle);
+}
+.sl-notif-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--live);
+}
+@media (max-width: 1100px) {
+  .sl-app .sl-follow-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sl-app .sl-rail {
+    position: static;
+    max-height: none;
+  }
 }
