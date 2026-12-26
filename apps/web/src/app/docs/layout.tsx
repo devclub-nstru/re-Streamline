@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import '@/styles/app.css';
+import '@/styles/design-system.css';
+import '@/styles/docs.css';
 import { PlatformRoot } from '@/components/shell/PlatformRoot';
 import { DocsShell } from '@/components/docs/DocsShell';
 

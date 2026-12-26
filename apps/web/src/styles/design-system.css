@@ -7270,3 +7270,82 @@ label.sl-sg-row-text {
   margin: 0 0 6px;
   border-radius: var(--r-card);
 }
+
+/* ==========================================================================
+   404
+   ========================================================================== */
+.sl-404 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 48px;
+  max-width: 1080px;
+  margin: 40px auto;
+}
+.sl-404-screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--r-section);
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 2px, transparent 2px 4px), #121211;
+}
+.sl-404-screen b {
+  font-size: clamp(72px, 10vw, 140px);
+  font-weight: 400;
+  letter-spacing: -0.05em;
+  color: rgba(255, 255, 255, 0.92);
+}
+.sl-404-tally {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.sl-404-tally::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+}
+.sl-app .sl-404-text h1 {
+  margin: 0;
+  font-size: 46px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.sl-app .sl-404-text p {
+  margin: 16px 0 0;
+  max-width: 48ch;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+.sl-404-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 26px;
+}
+@media (max-width: 860px) {
+  .sl-404 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin: 8px auto;
+  }
+  .sl-app .sl-404-text h1 {
+    font-size: 34px;
+  }
+}
