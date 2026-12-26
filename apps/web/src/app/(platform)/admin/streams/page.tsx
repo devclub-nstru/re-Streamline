@@ -47,9 +47,13 @@ function LiveStreams() {
 
   return (
     <div className="sl-content sl-adm">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Live streams</h1>
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">
+            <Link href="/admin">Admin console</Link>
+          </div>
+
+          <h1 className="sl-ph-title">Live streams</h1>
           <p>
             {data ? `${data.length} live · ${viewers.toLocaleString()} watching. ` : ''}Includes
             unlisted and private broadcasts. Refreshes every 10 seconds.

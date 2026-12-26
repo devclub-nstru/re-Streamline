@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
@@ -60,21 +61,26 @@ function Categories() {
   };
 
   return (
-    <>
-      <div className="sl-page-head">
-        <div>
-          <h2>Categories</h2>
+    <div className="sl-content sl-adm">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">
+            <Link href="/admin">Admin console</Link>
+          </div>
+          <h1 className="sl-ph-title">Categories</h1>
           <p>What creators can pick for their streams and viewers can browse by.</p>
         </div>
-        <button
-          type="button"
-          className="sl-btn sl-btn-primary"
-          onClick={() => setEditing({ name: '', slug: '' })}
-        >
-          <Plus size={16} />
-          New category
-        </button>
-      </div>
+        <div className="sl-ph-actions">
+          <button
+            type="button"
+            className="sl-btn sl-btn-primary"
+            onClick={() => setEditing({ name: '', slug: '' })}
+          >
+            <Plus size={16} />
+            New category
+          </button>
+        </div>
+      </header>
       <div className="sl-card">
         {isLoading ? (
           <div className="sl-card-body" style={{ display: 'grid', gap: 10 }}>
@@ -177,7 +183,7 @@ function Categories() {
           </form>
         </Modal>
       )}
-    </>
+    </div>
   );
 }
 

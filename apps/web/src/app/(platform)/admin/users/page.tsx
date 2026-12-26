@@ -52,9 +52,13 @@ function Users() {
 
   return (
     <div className="sl-content sl-adm">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Users</h1>
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">
+            <Link href="/admin">Admin console</Link>
+          </div>
+
+          <h1 className="sl-ph-title">Users</h1>
           <p>Every account on StreamLine. Open one for the full picture and actions.</p>
         </div>
       </header>
