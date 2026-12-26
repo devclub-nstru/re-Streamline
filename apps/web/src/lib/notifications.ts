@@ -65,7 +65,10 @@ export function notificationText(n: {
     n.type === 'UNBAN_RESOLVED'
   )
     return n.title ?? 'Moderation update';
-  return `Your recording “${n.title ?? 'broadcast'}” is ready`;
+  // Staff actions (suspensions, ended streams, removed replays, …) carry their own title.
+  if (n.type === 'PLATFORM_ACTION') return n.title ?? 'An update from StreamLine';
+  if (n.type === 'RECORDING_READY') return `Your recording “${n.title ?? 'broadcast'}” is ready`;
+  return n.title ?? 'New notification';
 }
 
 export function notificationHref(n: {
@@ -80,6 +83,7 @@ export function notificationHref(n: {
   if (n.type === 'UNBAN_REQUEST') return '/studio/moderation?tab=appeals';
   if ((n.type === 'CHAT_RESTRICTION' || n.type === 'CHAT_WARNING') && n.streamId)
     return `/watch/${n.streamId}`;
+  if (n.type === 'PLATFORM_ACTION') return n.streamId ? '/studio' : '/notifications';
   if (n.actor) return `/channel/${n.actor.username}`;
   return '/notifications';
 }
