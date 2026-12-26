@@ -7244,3 +7244,29 @@ label.sl-sg-row-text {
 .sl-app .sl-adm-back:hover {
   color: var(--text);
 }
+
+/* Creator Studio: Recordings and Moderation on the same patterns */
+.sl-glance-of {
+  font-size: 14px;
+  color: var(--text-muted);
+  letter-spacing: 0;
+}
+.sl-app .sl-mod > .sl-mod-tabs {
+  margin-top: -4px;
+}
+.sl-app .sl-mod .sl-mod-h3 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 400;
+}
+.sl-app .sl-adm .sl-shield h2 {
+  font-size: 19px;
+  font-weight: 400;
+}
+.sl-app .sl-adm .sl-attn-card {
+  border-radius: var(--r-card);
+}
+.sl-app .sl-studio-page .sl-bulk-bar {
+  margin: 0 0 6px;
+  border-radius: var(--r-card);
+}

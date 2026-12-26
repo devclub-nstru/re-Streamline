@@ -300,10 +300,10 @@ function ModerationInner() {
   };
 
   return (
-    <div className="sl-content sl-mod">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Moderation</h1>
+    <div className="sl-content sl-mod sl-adm">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <h1 className="sl-ph-title">Moderation</h1>
           <p>
             {scope.role === 'owner'
               ? 'Keep your chat safe: filters, people, reviews, appeals and a full record of decisions.'
@@ -311,7 +311,7 @@ function ModerationInner() {
           </p>
         </div>
         {channels.data && channels.data.length > 1 && (
-          <label className="sl-mod-switch">
+          <label className="sl-mod-switch sl-ph-actions">
             <span>Channel</span>
             <select
               className="sl-input"
@@ -333,7 +333,7 @@ function ModerationInner() {
         )}
       </header>
 
-      <nav className="sl-filter-tabs sl-mod-tabs" role="tablist" aria-label="Moderation sections">
+      <nav className="sl-utabs sl-mod-tabs" role="tablist" aria-label="Moderation sections">
         {TABS.map(([t, label]) => (
           <button
             key={t}
@@ -344,7 +344,7 @@ function ModerationInner() {
             onClick={() => go(t)}
           >
             {label}
-            {counts[t] ? <span>{counts[t]}</span> : null}
+            {counts[t] ? <span className="sl-utabs-n">{counts[t]}</span> : null}
           </button>
         ))}
       </nav>
