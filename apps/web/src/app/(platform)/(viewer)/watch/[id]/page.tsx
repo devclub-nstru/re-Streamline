@@ -228,107 +228,108 @@ export default function WatchPage() {
           )}
         </div>
 
-        <div
-          className="sl-row sl-between"
-          style={{ alignItems: 'flex-start', marginTop: 18, gap: 20 }}
-        >
-          <div>
-            <h2
-              style={{ fontSize: 21, letterSpacing: '-0.02em', fontWeight: 600, marginBottom: 12 }}
-            >
-              {stream.title}
-            </h2>
-            <div className="sl-row" style={{ gap: 12 }}>
+        <div className="sl-vod-info">
+          <h1 className="sl-vod-title">{stream.title}</h1>
+          <div className="sl-vod-bar">
+            <div className="sl-vod-channel">
               <Link
                 href={`/channel/${stream.creator.username}`}
                 aria-label={`${stream.creator.username}'s channel`}
               >
-                <Avatar name={stream.creator.username} size={46} />
+                <Avatar name={stream.creator.username} size={44} src={channel?.avatarUrl ?? null} />
               </Link>
               <div>
                 <Link href={`/channel/${stream.creator.username}`}>
-                  <b>{stream.creator.username}</b>
+                  <b>{channel?.displayName || stream.creator.username}</b>
                 </Link>
-                {channel && (
-                  <span className="sl-muted" style={{ fontSize: 13, marginLeft: 8 }}>
-                    {formatViewers(channel.followerCount)} follower
-                    {channel.followerCount === 1 ? '' : 's'}
-                  </span>
-                )}
-                <div className="sl-row" style={{ gap: 8, marginTop: 4 }}>
-                  {upcoming ? (
-                    <span className="sl-badge sl-badge-soft">
-                      Upcoming · {scheduleLabel(stream.scheduledFor!)}
-                    </span>
-                  ) : (
-                    <StatusPill status={stream.status} />
-                  )}
-                  {stream.isMature && <span className="sl-badge sl-badge-mature">18+</span>}
-                  {stream.paidPromotion && <PaidPromotionChip />}
-                  {languageName(stream.language) && (
-                    <span className="sl-badge sl-badge-soft">
-                      <Languages size={12} /> {languageName(stream.language)}
-                    </span>
-                  )}
-                  {stream.category && (
-                    <span className="sl-badge sl-badge-soft">{stream.category.name}</span>
-                  )}
-                  {stream.tags.map((t) => (
-                    <Link key={t} href={`/browse?tag=${t}`} className="sl-badge sl-badge-soft">
-                      #{t}
-                    </Link>
-                  ))}
-                </div>
+                <small>
+                  {channel
+                    ? `${formatViewers(channel.followerCount)} follower${channel.followerCount === 1 ? '' : 's'}`
+                    : `@${stream.creator.username}`}
+                </small>
               </div>
+              {channel && !channel.isSelf && (
+                <FollowButton
+                  key={channel.username}
+                  username={channel.username}
+                  initialFollowing={channel.isFollowing}
+                  onChange={(_f, followerCount) =>
+                    setChannel((c) => (c ? { ...c, followerCount } : c))
+                  }
+                />
+              )}
             </div>
-          </div>
-          <div className="sl-row">
-            <button type="button" className="sl-btn" onClick={share}>
-              <Icon name="share" />
-              {copied ? 'Link copied' : 'Share'}
-            </button>
-            {user && user.id !== stream.creator.id && (
-              <button
-                type="button"
-                className="sl-btn"
-                onClick={() => setReporting(true)}
-                aria-label="Report this stream"
-              >
-                <Icon name="flag" />
-                Report
+            <div className="sl-vod-actions">
+              <button type="button" className="sl-btn" onClick={share}>
+                <Icon name="share" />
+                {copied ? 'Link copied' : 'Share'}
               </button>
-            )}
-            {channel && (
-              <FollowButton
-                key={channel.username}
-                username={channel.username}
-                initialFollowing={channel.isFollowing}
-                onChange={(_f, followerCount) =>
-                  setChannel((c) => (c ? { ...c, followerCount } : c))
-                }
-              />
-            )}
-          </div>
-        </div>
-
-        {(stream.description || live) && (
-          <div className="sl-card sl-mt">
-            <div className="sl-card-body" style={{ lineHeight: 1.7 }}>
-              {stream.description && <p className="sl-muted">{stream.description}</p>}
-              {live && (
-                <p
-                  className="sl-subtle"
-                  style={{ fontSize: 12.5, marginTop: stream.description ? 10 : 0 }}
+              {user && user.id !== stream.creator.id && (
+                <button
+                  type="button"
+                  className="sl-btn"
+                  onClick={() => setReporting(true)}
+                  aria-label="Report this stream"
                 >
-                  Quality:{' '}
-                  {stream.qualities.includes('source')
-                    ? 'single quality (multi-quality versions are being prepared or unavailable)'
-                    : `adaptive — ${stream.qualities.join(', ')}`}
-                </p>
+                  <Icon name="flag" />
+                </button>
               )}
             </div>
           </div>
-        )}
+
+          <section className="sl-vod-desc">
+            <div className="sl-vod-stats">
+              {upcoming ? (
+                <b>Upcoming · {scheduleLabel(stream.scheduledFor!)}</b>
+              ) : live ? (
+                <b className="sl-vod-live">{formatViewers(viewers)} watching now</b>
+              ) : (
+                <StatusPill status={stream.status} />
+              )}
+              {live && stream.startedAt && (
+                <span>
+                  Started{' '}
+                  {new Date(stream.startedAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}
+                </span>
+              )}
+              {stream.peakViewers > 0 && <span>Peak {formatViewers(stream.peakViewers)}</span>}
+            </div>
+            <div className="sl-vod-chips">
+              {stream.category && (
+                <Link href={`/browse?category=${stream.category.slug}`} className="sl-vod-chip">
+                  {stream.category.name}
+                </Link>
+              )}
+              {languageName(stream.language) && (
+                <span className="sl-vod-chip">
+                  <Languages size={12} /> {languageName(stream.language)}
+                </span>
+              )}
+              {stream.isMature && <span className="sl-badge sl-badge-mature">18+</span>}
+              {stream.paidPromotion && <PaidPromotionChip />}
+              {stream.tags.map((t) => (
+                <Link key={t} href={`/browse?tag=${encodeURIComponent(t)}`} className="sl-vod-tag">
+                  #{t}
+                </Link>
+              ))}
+            </div>
+            {stream.description ? (
+              <p className="sl-vod-desc-text">{stream.description}</p>
+            ) : (
+              <p className="sl-vod-desc-text sl-muted">No description.</p>
+            )}
+            {live && (
+              <p className="sl-vod-quality">
+                {stream.qualities.includes('source')
+                  ? 'Single quality for now. Multi-quality versions are being prepared.'
+                  : `Adaptive quality: ${stream.qualities.join(', ')}`}
+              </p>
+            )}
+          </section>
+        </div>
       </div>
 
       <ChatPanel streamId={stream.id} open={live} />

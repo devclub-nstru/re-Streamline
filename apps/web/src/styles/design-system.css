@@ -6716,3 +6716,157 @@ label.sl-sg-row-text {
     width: 84px;
   }
 }
+
+/* ==========================================================================
+   Watch (live) and replay pages: one info layout for both.
+   Title, channel row with actions, then a grey details box. The chat and
+   the replay side panel are white cards with underline tabs.
+   ========================================================================== */
+.sl-app .sl-player {
+  border-radius: var(--r-section);
+  border: 0;
+}
+.sl-app .sl-player-state b {
+  font-size: 18px;
+  font-weight: 500;
+}
+.sl-watch .sl-vod-info {
+  margin-top: 20px;
+}
+.sl-app .sl-vod-info {
+  gap: 16px;
+}
+.sl-app .sl-vod-title {
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+}
+.sl-app .sl-vod-channel b {
+  font-size: 15.5px;
+  font-weight: 500;
+}
+.sl-app .sl-vod-channel small {
+  font-size: 13px;
+}
+.sl-app .sl-vod-channel .sl-btn {
+  margin-left: 4px;
+}
+.sl-app .sl-vod-desc {
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--r-section);
+  background: var(--section);
+  border: 1px solid var(--border);
+}
+.sl-app .sl-vod-stats {
+  gap: 4px 16px;
+  font-size: 14px;
+}
+.sl-app .sl-vod-stats b {
+  font-weight: 500;
+}
+.sl-app .sl-vod-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--live);
+}
+.sl-vod-live::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: sl-pulse 1.4s infinite;
+}
+.sl-app .sl-vod-chip {
+  height: 26px;
+  padding: 0 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.sl-app a.sl-vod-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--card);
+}
+.sl-app .sl-vod-tag {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.sl-app .sl-vod-tag:hover {
+  color: var(--text);
+}
+.sl-app .sl-vod-desc-text {
+  font-size: 14.5px;
+  color: var(--text-2);
+}
+.sl-app .sl-vod-quality {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.sl-app .sl-vod-more-btn {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* side panel (replay) and live chat */
+.sl-app .sl-vod-side,
+.sl-app .sl-chat {
+  border-radius: var(--r-section);
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: none;
+}
+.sl-app .sl-chat-head {
+  min-height: 50px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.sl-app .sl-vod-tabs {
+  gap: 22px;
+  padding: 0 16px;
+}
+.sl-app .sl-vod-tabs button {
+  flex: none;
+  position: relative;
+  height: 50px;
+  padding: 0 2px;
+  border-radius: 0;
+  font-size: 14.5px;
+  font-weight: 400;
+}
+.sl-app .sl-vod-tabs button.on {
+  background: none;
+}
+.sl-vod-tabs button.on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+.sl-app .sl-vod-tabs button span {
+  background: var(--soft);
+  color: var(--text-muted);
+}
+.sl-app .sl-upnext-item:hover {
+  background: var(--section);
+}
+.sl-app .sl-upnext-meta b {
+  font-weight: 450;
+}
+/* buttons on the dark player stay readable in light mode */
+.sl-app .sl-player-state .sl-btn-primary {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #1b1b1a;
+}
