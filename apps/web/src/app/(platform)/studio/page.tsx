@@ -4,55 +4,181 @@ import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
+  BarChart3,
+  Bell,
   CalendarClock,
-  ChartNoAxesColumn,
+  Cable,
+  Check,
+  Circle,
+  Clapperboard,
   Clock,
   Eye,
+  Heart,
   MessageSquare,
   Plus,
   Radio,
+  ShieldCheck,
+  Sparkles,
   UserPlus,
-  Users,
-  Video
+  Users
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { StreamDTO } from '@streamline/types';
+import type { NotificationDTO, StreamDTO } from '@streamline/types';
 import { api } from '@/lib/api';
 import { useRequireSession } from '@/lib/session';
+import { notificationHref, notificationText } from '@/lib/notifications';
 import { ThumbImage, formatViewers, thumbStyle } from '@/components/app/ui';
 import { StreamsList } from '@/components/app/streams';
 import { PageSkeleton, Skeleton, useConfirm } from '@/components/app/primitives';
+import { StatTile, Trend, minutesText, periodChange, timeAgo } from '@/components/studio/kit';
 
 const DASH_STREAMS = 5;
 
-function minutes(n: number): string {
-  if (n < 60) return `${Math.round(n)} min`;
-  const h = n / 60;
-  return h < 10 ? `${h.toFixed(1)} h` : `${Math.round(h)} h`;
+/** Notifications that are about running the channel (not about channels you follow). */
+const CREATOR_TYPES: NotificationDTO['type'][] = [
+  'NEW_FOLLOWER',
+  'RECORDING_READY',
+  'UNBAN_REQUEST'
+];
+
+const ACTIVITY_ICON: Partial<Record<NotificationDTO['type'], React.ReactNode>> = {
+  NEW_FOLLOWER: <UserPlus size={15} />,
+  RECORDING_READY: <Clapperboard size={15} />,
+  UNBAN_REQUEST: <ShieldCheck size={15} />
+};
+
+function upcomingOf(streams: StreamDTO[]) {
+  return streams
+    .filter(
+      (s) =>
+        s.scheduledFor &&
+        new Date(s.scheduledFor).getTime() > Date.now() &&
+        s.status !== 'LIVE' &&
+        s.status !== 'STARTING'
+    )
+    .sort((a, b) => new Date(a.scheduledFor!).getTime() - new Date(b.scheduledFor!).getTime());
 }
 
-function StatCard({
-  icon,
-  label,
-  value,
-  hint,
-  tone
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  hint?: React.ReactNode;
-  tone?: 'live';
-}) {
+/** The stream to get ready next: the soonest scheduled one, otherwise the newest draft. */
+function nextStreamOf(streams: StreamDTO[]): StreamDTO | undefined {
+  const upcoming = upcomingOf(streams);
+  if (upcoming[0]) return upcoming[0];
+  return streams
+    .filter((s) => s.status === 'OFFLINE' && !s.startedAt)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+}
+
+function Readiness({ stream, keySet }: { stream: StreamDTO; keySet: boolean | undefined }) {
+  const edit = `/studio/streams/${stream.id}/edit`;
+  const items: { done: boolean; label: string; hint: string; href: string; optional?: boolean }[] =
+    [
+      {
+        done: !!stream.description?.trim(),
+        label: 'Description',
+        hint: 'Tell viewers what to expect',
+        href: edit
+      },
+      {
+        done: !!stream.category,
+        label: 'Category',
+        hint: 'Helps people find you in Explore',
+        href: edit
+      },
+      {
+        done: stream.hasCustomThumbnail,
+        label: 'Thumbnail',
+        hint: 'Upload one or pick a ready-made image',
+        href: edit
+      },
+      {
+        done: stream.tags.length > 0,
+        label: 'Tags',
+        hint: 'A few words people search for',
+        href: edit
+      },
+      {
+        done: !!stream.scheduledFor,
+        label: 'Start time',
+        hint: 'Followers see it as Upcoming',
+        href: edit,
+        optional: true
+      },
+      {
+        done: !!keySet,
+        label: 'Stream key',
+        hint: 'Only needed for OBS or other streaming software',
+        href: '/studio/setup',
+        optional: true
+      }
+    ];
+  const required = items.filter((i) => !i.optional);
+  const done = required.filter((i) => i.done).length;
+  const pct = Math.round((done / required.length) * 100);
   return (
-    <div className={`sl-stat ${tone === 'live' ? 'live' : ''}`}>
-      <div className="sl-stat-top">
-        <span className="sl-stat-ic">{icon}</span>
-        {label}
+    <section className="sl-sec" aria-labelledby="dash-next">
+      <h2 className="sl-sec-head" id="dash-next">
+        <Sparkles size={16} /> Get ready for your next stream
+        <span className="sl-sec-head-link">
+          <Link href={edit}>Edit details</Link>
+        </span>
+      </h2>
+      <div className="sl-sec-card sl-ready">
+        <div className="sl-ready-top">
+          <span className="sl-ready-thumb sl-thumb" style={thumbStyle(stream.id)}>
+            <ThumbImage src={stream.thumbnailUrl} />
+          </span>
+          <span className="sl-ready-text">
+            <b>{stream.title}</b>
+            <small>
+              {stream.scheduledFor ? (
+                <>
+                  <CalendarClock size={13} /> Starts{' '}
+                  {new Date(stream.scheduledFor).toLocaleString(undefined, {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}
+                </>
+              ) : (
+                'Draft · not scheduled'
+              )}
+            </small>
+            <span className="sl-ready-bar" aria-label={`${pct}% ready`}>
+              <i style={{ width: `${pct}%` }} />
+            </span>
+            <small>
+              {done} of {required.length} details added
+            </small>
+          </span>
+          <Link href={`/studio/${stream.id}`} className="sl-btn sl-btn-live">
+            <Radio size={15} /> Go live
+          </Link>
+        </div>
+        <ul className="sl-ready-list">
+          {items.map((i) => (
+            <li key={i.label} className={i.done ? 'done' : ''}>
+              <span className="sl-ready-check" aria-hidden="true">
+                {i.done ? <Check size={13} /> : <Circle size={13} />}
+              </span>
+              <span className="sl-ready-item">
+                <b>
+                  {i.label}
+                  {i.optional && <em>Optional</em>}
+                </b>
+                <small>{i.hint}</small>
+              </span>
+              {!i.done && (
+                <Link href={i.href} className="sl-btn sl-btn-sm">
+                  {i.href === '/studio/setup' ? 'Set up' : 'Add'}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
       </div>
-      <div className="sl-stat-value">{value}</div>
-      {hint && <div className="sl-stat-hint">{hint}</div>}
-    </div>
+    </section>
   );
 }
 
@@ -63,90 +189,99 @@ function LatestStream({ stream }: { stream: StreamDTO }) {
   });
   const t = data?.totals;
   return (
-    <div className="sl-panel">
-      <div className="sl-panel-head">
-        <h2>Latest stream</h2>
-        <span className="sl-muted">
-          {stream.startedAt ? new Date(stream.startedAt).toLocaleString() : ''}
+    <section className="sl-sec" aria-labelledby="dash-latest">
+      <h2 className="sl-sec-head" id="dash-latest">
+        <BarChart3 size={16} /> Latest stream
+        <span className="sl-sec-head-link">
+          <Link href={`/studio/analytics/${stream.id}`}>
+            Analytics <ArrowRight size={14} />
+          </Link>
         </span>
-      </div>
-      <div className="sl-latest">
+      </h2>
+      <div className="sl-sec-card sl-latest2">
         <Link
           href={`/studio/analytics/${stream.id}`}
-          className="sl-latest-thumb sl-thumb"
+          className="sl-latest2-thumb sl-thumb"
           style={thumbStyle(stream.id)}
         >
           <ThumbImage src={stream.thumbnailUrl} />
         </Link>
-        <div className="sl-latest-body">
-          <b className="sl-latest-title">{stream.title}</b>
-          <div className="sl-mini-stats">
+        <div className="sl-latest2-body">
+          <b>{stream.title}</b>
+          <small>
+            {stream.startedAt
+              ? new Date(stream.startedAt).toLocaleString(undefined, {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })
+              : ''}
+            {t ? ` · ${minutesText(t.liveMinutes)} live` : ''}
+          </small>
+          <dl className="sl-latest2-stats">
             <div>
-              <Eye size={15} />
-              <span>Peak viewers</span>
-              <b>{Math.max(t?.peakViewers ?? 0, stream.peakViewers)}</b>
+              <dt>Peak viewers</dt>
+              <dd>{Math.max(t?.peakViewers ?? 0, stream.peakViewers)}</dd>
             </div>
             <div>
-              <Clock size={15} />
-              <span>Watch time</span>
-              <b>{t ? minutes(t.viewerMinutes) : '—'}</b>
+              <dt>Watch time</dt>
+              <dd>{t ? minutesText(t.viewerMinutes) : '—'}</dd>
             </div>
             <div>
-              <MessageSquare size={15} />
-              <span>Chat messages</span>
-              <b>{t ? t.chatMessages : '—'}</b>
+              <dt>Chat messages</dt>
+              <dd>{t ? t.chatMessages : '—'}</dd>
             </div>
             <div>
-              <UserPlus size={15} />
-              <span>New followers</span>
-              <b>{t ? `+${t.newFollowers}` : '—'}</b>
+              <dt>New followers</dt>
+              <dd>{t ? `+${t.newFollowers}` : '—'}</dd>
             </div>
-          </div>
-          <div className="sl-row" style={{ gap: 8 }}>
-            <Link href={`/studio/analytics/${stream.id}`} className="sl-btn sl-btn-sm">
-              <ChartNoAxesColumn size={15} />
-              Stream analytics
-            </Link>
-            <Link href={`/studio/${stream.id}`} className="sl-btn sl-btn-sm">
-              <Radio size={15} />
-              Go live again
-            </Link>
-          </div>
+          </dl>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
 function FirstStream() {
   return (
-    <div className="sl-panel">
-      <div className="sl-panel-head">
-        <h2>Start your first stream</h2>
+    <section className="sl-sec" aria-labelledby="dash-first">
+      <h2 className="sl-sec-head" id="dash-first">
+        <Sparkles size={16} /> Start your first stream
+      </h2>
+      <div className="sl-sec-body sl-cols-3">
+        <Link href="/studio/streams/new" className="sl-opt primary">
+          <span className="sl-opt-ic">
+            <Plus size={18} />
+          </span>
+          <span className="sl-opt-text">
+            <b>Create a stream</b>
+            <small>Title, thumbnail, category and who can watch</small>
+          </span>
+          <ArrowRight size={16} className="sl-opt-go" />
+        </Link>
+        <Link href="/studio/setup" className="sl-opt">
+          <span className="sl-opt-ic">
+            <Cable size={18} />
+          </span>
+          <span className="sl-opt-text">
+            <b>Set up your camera</b>
+            <small>Stream from the browser, or use OBS with a stream key</small>
+          </span>
+          <ArrowRight size={16} className="sl-opt-go" />
+        </Link>
+        <Link href="/studio/moderation" className="sl-opt">
+          <span className="sl-opt-ic">
+            <ShieldCheck size={18} />
+          </span>
+          <span className="sl-opt-text">
+            <b>Set chat rules</b>
+            <small>Slow mode, followers-only chat and AutoMod</small>
+          </span>
+          <ArrowRight size={16} className="sl-opt-go" />
+        </Link>
       </div>
-      <ol className="sl-steps">
-        <li>
-          <b>Create a stream</b>
-          <span>Title, description, thumbnail, category and who can watch.</span>
-        </li>
-        <li>
-          <b>Set up your camera</b>
-          <span>Stream from the browser, or use OBS with your stream key.</span>
-        </li>
-        <li>
-          <b>Go live</b>
-          <span>Viewers get adaptive quality, live chat and a replay afterwards.</span>
-        </li>
-      </ol>
-      <Link
-        href="/studio/streams/new"
-        className="sl-btn sl-btn-primary"
-        style={{ width: 'fit-content' }}
-      >
-        <Plus size={16} />
-        Create stream
-      </Link>
-    </div>
+    </section>
   );
 }
 
@@ -171,30 +306,33 @@ export default function StudioDashboard() {
     queryFn: () => api.analytics.overview('30d'),
     enabled: !!user
   });
+  const activityQ = useQuery({
+    queryKey: ['notifications', 'studio-activity'],
+    queryFn: api.notifications.list,
+    enabled: !!user,
+    refetchInterval: 30_000
+  });
+  const keyQ = useQuery({
+    queryKey: ['stream-key'],
+    queryFn: api.streamKey.get,
+    enabled: !!user
+  });
 
   if (!user || streamsQ.isLoading) return <PageSkeleton cards={4} />;
 
   const streams = streamsQ.data ?? [];
-  const live = streams.find((s) => s.status === 'LIVE' || s.status === 'STARTING');
   const ended = streams
     .filter((s) => s.status === 'ENDED' && s.startedAt)
     .sort((a, b) => new Date(b.startedAt!).getTime() - new Date(a.startedAt!).getTime());
   const latest = ended[0];
-  const upcoming = streams
-    .filter(
-      (s) =>
-        s.scheduledFor && new Date(s.scheduledFor).getTime() > Date.now() && s.status !== 'LIVE'
-    )
-    .sort((a, b) => new Date(a.scheduledFor!).getTime() - new Date(b.scheduledFor!).getTime());
-  const peak = Math.max(0, ...streams.map((s) => s.peakViewers));
-  // Dashboard shows the most relevant few; the Streams page lists everything.
+  const upcoming = upcomingOf(streams);
+  const next = nextStreamOf(streams);
   const rank = (s: StreamDTO) =>
     s.status === 'LIVE' || s.status === 'STARTING' ? 0 : upcoming.includes(s) ? 1 : 2;
   const recentStreams = [...streams]
     .sort((a, b) => {
       const r = rank(a) - rank(b);
       if (r) return r;
-      // Scheduled: soonest first. Others: most recent first.
       if (rank(a) === 1)
         return new Date(a.scheduledFor!).getTime() - new Date(b.scheduledFor!).getTime();
       return (
@@ -203,7 +341,20 @@ export default function StudioDashboard() {
       );
     })
     .slice(0, DASH_STREAMS);
-  const totals = statsQ.data?.totals;
+
+  const overview = statsQ.data;
+  const totals = overview?.totals;
+  const days = overview?.days ?? [];
+  const series = {
+    watch: days.map((d) => d.viewerMinutes),
+    peak: days.map((d) => d.peakViewers),
+    chat: days.map((d) => d.chatMessages),
+    followers: days.map((d) => d.newFollowers)
+  };
+  const week = (v: number[]) => periodChange(v, 7);
+  const activity = (activityQ.data?.notifications ?? [])
+    .filter((n) => CREATOR_TYPES.includes(n.type))
+    .slice(0, 6);
 
   const remove = async (s: StreamDTO) => {
     const ok = await confirm({
@@ -221,182 +372,206 @@ export default function StudioDashboard() {
       toast.error(err instanceof Error ? err.message : 'Could not delete the stream');
     }
   };
-
   return (
-    <div className="sl-dash">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Channel dashboard</h1>
-          <p>Welcome back, {user.displayName || user.username}.</p>
+    <div className="sl-studio-page">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <h1 className="sl-ph-title">Channel dashboard</h1>
+          <p>
+            Welcome back, {user.displayName || user.username}. Here is how your channel is doing and
+            what is coming up.
+          </p>
         </div>
-        <Link href="/studio/streams/new" className="sl-btn sl-btn-primary sl-btn-lg">
-          <Plus size={17} />
-          Create stream
-        </Link>
+        <div className="sl-ph-actions">
+          <Link href="/studio/setup" className="sl-btn">
+            <Cable size={15} /> Stream setup
+          </Link>
+          <Link href="/studio/streams/new" className="sl-btn sl-btn-primary">
+            <Plus size={15} /> Create stream
+          </Link>
+        </div>
       </header>
 
-      <div className="sl-stats">
-        <StatCard
-          icon={<Radio size={16} />}
-          label="Broadcast status"
-          value={live ? (live.status === 'LIVE' ? 'Live now' : 'Starting') : 'Offline'}
-          tone={live?.status === 'LIVE' ? 'live' : undefined}
-          hint={
-            live ? (
-              <Link href={`/studio/${live.id}`} className="sl-link">
-                Open stream manager →
-              </Link>
-            ) : latest?.startedAt ? (
-              `Last live ${new Date(latest.startedAt).toLocaleDateString()}`
-            ) : (
-              'You have not gone live yet'
-            )
-          }
-        />
-        <StatCard
-          icon={<Users size={16} />}
-          label="Followers"
-          value={channelQ.data ? formatViewers(channelQ.data.followerCount) : '—'}
-          hint={totals ? `+${totals.newFollowers} in the last 30 days` : ' '}
-        />
-        <StatCard
-          icon={<Eye size={16} />}
-          label="Peak viewers"
-          value={String(peak)}
-          hint={`Best concurrent audience across ${ended.length} broadcast${ended.length === 1 ? '' : 's'}`}
-        />
-        <StatCard
-          icon={<Clock size={16} />}
-          label="Watch time · 30 days"
-          value={totals ? minutes(totals.viewerMinutes) : '—'}
-          hint={
-            totals
-              ? `${totals.uniqueViewers} unique viewer${totals.uniqueViewers === 1 ? '' : 's'}`
-              : ' '
-          }
-        />
-      </div>
-
-      <div className="sl-dash-grid">
-        <div className="sl-dash-main">
-          {latest ? <LatestStream stream={latest} /> : <FirstStream />}
-          <section className="sl-panel">
-            <div className="sl-panel-head">
-              <h2>Your streams</h2>
-              {streams.length > DASH_STREAMS ? (
-                <Link href="/studio/streams" className="sl-panel-link">
-                  View all {streams.length} <ArrowRight size={14} />
-                </Link>
+      <section className="sl-sec" aria-labelledby="dash-stats">
+        <h2 className="sl-sec-head" id="dash-stats">
+          <BarChart3 size={16} /> Last 30 days
+          <span className="sl-sec-head-link">
+            <Link href="/studio/analytics">
+              Analytics <ArrowRight size={14} />
+            </Link>
+          </span>
+        </h2>
+        <div className="sl-sec-body sl-cols-4">
+          <StatTile
+            icon={<Users size={15} />}
+            label="Followers"
+            value={channelQ.data ? formatViewers(channelQ.data.followerCount) : '—'}
+            foot={
+              totals ? (
+                <Trend {...week(series.followers)} label="new this week" />
               ) : (
-                <span className="sl-muted">{streams.length}</span>
+                <Skeleton height={14} width={120} />
+              )
+            }
+            spark={series.followers}
+          />
+          <StatTile
+            icon={<Clock size={15} />}
+            label="Watch time"
+            value={totals ? minutesText(totals.viewerMinutes) : '—'}
+            foot={totals ? <Trend {...week(series.watch)} label="vs last week" /> : null}
+            spark={series.watch}
+          />
+          <StatTile
+            icon={<Eye size={15} />}
+            label="Peak viewers"
+            value={totals ? totals.peakViewers : '—'}
+            foot={
+              totals
+                ? `${totals.uniqueViewers} unique viewer${totals.uniqueViewers === 1 ? '' : 's'}`
+                : null
+            }
+            spark={series.peak}
+          />
+          <StatTile
+            icon={<MessageSquare size={15} />}
+            label="Chat messages"
+            value={totals ? totals.chatMessages : '—'}
+            foot={
+              totals
+                ? `${totals.broadcasts} broadcast${totals.broadcasts === 1 ? '' : 's'} · ${minutesText(totals.liveMinutes)} live`
+                : null
+            }
+            spark={series.chat}
+          />
+        </div>
+      </section>
+
+      <div className="sl-studio-grid">
+        <div className="sl-studio-main">
+          {next ? (
+            <Readiness stream={next} keySet={keyQ.data?.exists} />
+          ) : streams.length === 0 ? (
+            <FirstStream />
+          ) : null}
+          {latest && <LatestStream stream={latest} />}
+
+          <section className="sl-sec" aria-labelledby="dash-streams">
+            <h2 className="sl-sec-head" id="dash-streams">
+              <Radio size={16} /> Your streams
+              <span className="sl-sec-count">{streams.length}</span>
+              <span className="sl-sec-head-link">
+                <Link href="/studio/streams">
+                  View all <ArrowRight size={14} />
+                </Link>
+              </span>
+            </h2>
+            <div className="sl-sec-card sl-sec-list">
+              {streams.length === 0 ? (
+                <div className="sl-sec-empty">
+                  <span className="sl-sec-empty-ic">
+                    <Radio size={18} />
+                  </span>
+                  <b>No streams yet</b>
+                  <span>Create a stream, then go live from your browser or OBS.</span>
+                  <Link href="/studio/streams/new" className="sl-btn sl-btn-sm sl-btn-primary">
+                    <Plus size={14} /> Create stream
+                  </Link>
+                </div>
+              ) : (
+                <StreamsList streams={recentStreams} onDelete={remove} />
               )}
             </div>
-            {streams.length === 0 ? (
-              <p className="sl-muted" style={{ margin: 0 }}>
-                No streams yet.{' '}
-                <Link href="/studio/streams/new" className="sl-link">
-                  Create your first stream
-                </Link>
-                .
-              </p>
-            ) : (
-              <StreamsList streams={recentStreams} onDelete={remove} />
-            )}
           </section>
         </div>
 
-        <div className="sl-dash-side">
-          <div className="sl-panel">
-            <div className="sl-panel-head">
-              <h2>Upcoming</h2>
-              <Link href="/studio/streams/new" className="sl-panel-link">
-                Schedule <ArrowRight size={14} />
-              </Link>
-            </div>
-            {upcoming.length === 0 ? (
-              <div className="sl-upcoming-empty">
-                <span className="sl-upcoming-empty-ic">
-                  <CalendarClock size={20} />
-                </span>
-                <div>
+        <aside className="sl-studio-side">
+          <section className="sl-sec" aria-labelledby="dash-upcoming">
+            <h2 className="sl-sec-head" id="dash-upcoming">
+              <CalendarClock size={16} /> Upcoming
+              <span className="sl-sec-head-link">
+                <Link href="/studio/streams/new">Schedule</Link>
+              </span>
+            </h2>
+            <div className="sl-sec-card">
+              {upcoming.length === 0 ? (
+                <div className="sl-sec-empty">
+                  <span className="sl-sec-empty-ic">
+                    <CalendarClock size={18} />
+                  </span>
                   <b>Nothing scheduled</b>
-                  <span>Let followers know when to tune in.</span>
+                  <span>
+                    Scheduled streams show on your channel so followers know when to come.
+                  </span>
                 </div>
-                <Link href="/studio/streams/new" className="sl-btn sl-btn-sm">
-                  <Plus size={14} />
-                  Schedule
-                </Link>
-              </div>
-            ) : (
-              <div className="sl-upcoming">
-                {upcoming.slice(0, 3).map((s) => (
-                  <Link key={s.id} href={`/studio/${s.id}`} className="sl-upcoming-item">
-                    <span className="sl-upcoming-date">
-                      <b>{new Date(s.scheduledFor!).getDate()}</b>
-                      {new Date(s.scheduledFor!).toLocaleDateString(undefined, { month: 'short' })}
-                    </span>
-                    <span className="sl-upcoming-text">
-                      <b>{s.title}</b>
-                      <small>
-                        <CalendarClock size={12} />{' '}
-                        {new Date(s.scheduledFor!).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit'
+              ) : (
+                <ul className="sl-rowlist">
+                  {upcoming.slice(0, 4).map((s) => (
+                    <li key={s.id} className="sl-rowlist-item">
+                      <span className="sl-date-chip">
+                        <b>{new Date(s.scheduledFor!).getDate()}</b>
+                        {new Date(s.scheduledFor!).toLocaleDateString(undefined, {
+                          month: 'short'
                         })}
-                        {' · '}
-                        {s.visibility.toLowerCase()}
-                      </small>
-                    </span>
-                  </Link>
-                ))}
-                {upcoming.length > 3 && (
-                  <Link href="/studio/streams" className="sl-panel-more">
-                    View all {upcoming.length} scheduled <ArrowRight size={14} />
-                  </Link>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="sl-panel">
-            <div className="sl-panel-head">
-              <h2>Last 30 days</h2>
-              <Link href="/studio/analytics" className="sl-panel-link">
-                Analytics <ArrowRight size={14} />
-              </Link>
+                      </span>
+                      <Link href={`/studio/${s.id}`} className="sl-rowlist-body">
+                        <b>{s.title}</b>
+                        <small>
+                          {new Date(s.scheduledFor!).toLocaleString(undefined, {
+                            weekday: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                          {' · '}
+                          {s.visibility === 'PUBLIC'
+                            ? 'Public'
+                            : s.visibility === 'UNLISTED'
+                              ? 'Unlisted'
+                              : 'Private'}
+                        </small>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-            {statsQ.isLoading ? (
-              <Skeleton height={120} radius={12} />
-            ) : (
-              <dl className="sl-summary">
-                <div>
-                  <dt>
-                    <Video size={15} /> Broadcasts
-                  </dt>
-                  <dd>{totals?.broadcasts ?? 0}</dd>
+          </section>
+
+          <section className="sl-sec" aria-labelledby="dash-activity">
+            <h2 className="sl-sec-head" id="dash-activity">
+              <Bell size={16} /> Recent activity
+            </h2>
+            <div className="sl-sec-card">
+              {activityQ.isLoading ? (
+                <div style={{ padding: 14 }}>
+                  <Skeleton height={80} radius={10} />
                 </div>
-                <div>
-                  <dt>
-                    <Clock size={15} /> Time live
-                  </dt>
-                  <dd>{minutes(totals?.liveMinutes ?? 0)}</dd>
+              ) : activity.length === 0 ? (
+                <div className="sl-sec-empty">
+                  <span className="sl-sec-empty-ic">
+                    <Heart size={18} />
+                  </span>
+                  <b>No activity yet</b>
+                  <span>
+                    New followers, replays that are ready and unban requests show up here.
+                  </span>
                 </div>
-                <div>
-                  <dt>
-                    <Users size={15} /> Unique viewers
-                  </dt>
-                  <dd>{totals?.uniqueViewers ?? 0}</dd>
-                </div>
-                <div>
-                  <dt>
-                    <MessageSquare size={15} /> Chat messages
-                  </dt>
-                  <dd>{totals?.chatMessages ?? 0}</dd>
-                </div>
-              </dl>
-            )}
-          </div>
-        </div>
+              ) : (
+                <ul className="sl-rowlist">
+                  {activity.map((n) => (
+                    <li key={n.id} className="sl-rowlist-item">
+                      <span className="sl-rowlist-ic">{ACTIVITY_ICON[n.type]}</span>
+                      <Link href={notificationHref(n)} className="sl-rowlist-body">
+                        <b className="sl-wrap">{notificationText(n)}</b>
+                        <small>{timeAgo(n.createdAt)}</small>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </aside>
       </div>
     </div>
   );
