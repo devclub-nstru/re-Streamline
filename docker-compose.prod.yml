@@ -50,6 +50,8 @@ services:
     environment:
       <<: *node-env
       API_PORT: '4000'
+      # Admin "System health" pings realtime here; the code's localhost default only works in dev.
+      REALTIME_INTERNAL_URL: http://realtime:4002
       API_PUBLIC_PATH: /api
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-StreamLine <no-reply@example.com>}
