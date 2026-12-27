@@ -7,7 +7,8 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 
 /**
  * App-wide client providers:
- * - next-themes: light/dark on <html data-theme>, persisted (key `sl-theme`), no flash on load.
+ * - next-themes: light/dark (or the device setting) on <html data-theme>, persisted (key
+ *   `sl-theme`), no flash on load.
  * - TanStack Query: shared cache for API data (pages migrate onto it step by step).
  * - Radix tooltip provider (one shared delay).
  */
@@ -26,7 +27,8 @@ export function Providers({ children }: { children: ReactNode }) {
       storageKey="sl-theme"
       defaultTheme="dark"
       themes={['light', 'dark']}
-      enableSystem={false}
+      // "System" (Settings → Playback) follows the device's light or dark setting.
+      enableSystem
       disableTransitionOnChange
     >
       <QueryClientProvider client={queryClient}>

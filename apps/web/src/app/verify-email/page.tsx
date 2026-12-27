@@ -4,9 +4,9 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
-import { useSession } from '@/lib/session';
-import { Alert } from '@/components/app/ui';
-import { AuthCard } from '@/components/app/AuthCard';
+import { SessionProvider, useSession } from '@/lib/session';
+import { AuthAlert, AuthShell } from '@/components/auth/AuthShell';
+import '@/styles/auth.css';
 
 function Verify() {
   const params = useSearchParams();
@@ -41,18 +41,36 @@ function Verify() {
     if (state === 'ok' && user && !user.emailVerified) setUser({ ...user, emailVerified: true });
   }, [state, user, setUser]);
 
-  if (state === 'working') return <p className="sl-muted">Confirming your email…</p>;
+  if (state === 'working')
+    return (
+      <p className="sl-auth-hint" style={{ marginTop: 24 }}>
+        <span
+          className="sl-auth-spin"
+          aria-hidden="true"
+          style={{ display: 'inline-block', verticalAlign: -3, marginRight: 8 }}
+        />
+        Confirming your email…
+      </p>
+    );
   if (state === 'error')
-    return <Alert kind="error">{message} You can request a new link from Settings.</Alert>;
+    return (
+      <>
+        <AuthAlert>{message} You can request a new link from Settings.</AuthAlert>
+        <div className="sl-auth-links">
+          <Link href="/settings/account">Open Settings</Link>
+          <Link href="/">Go home</Link>
+        </div>
+      </>
+    );
   return (
     <>
-      <Alert kind="ok">
+      <AuthAlert kind="ok">
         {change
           ? 'Your new email address is confirmed and saved.'
           : 'Your email is confirmed. Thanks!'}
-      </Alert>
-      <Link href="/" className="sl-btn sl-btn-primary sl-btn-block">
-        Continue
+      </AuthAlert>
+      <Link href="/" className="sl-auth-btn" style={{ marginTop: 18 }}>
+        Continue to StreamLine
       </Link>
     </>
   );
@@ -60,10 +78,16 @@ function Verify() {
 
 export default function VerifyEmailPage() {
   return (
-    <AuthCard title="Confirm your email">
-      <Suspense fallback={<p className="sl-muted">Loading…</p>}>
-        <Verify />
-      </Suspense>
-    </AuthCard>
+    <SessionProvider>
+      <AuthShell headline="One click and you’re in.">
+        <div className="sl-auth-head">
+          <h1>Confirm your email</h1>
+          <p>One moment while we check your link.</p>
+        </div>
+        <Suspense fallback={null}>
+          <Verify />
+        </Suspense>
+      </AuthShell>
+    </SessionProvider>
   );
 }

@@ -81,14 +81,16 @@ function Dashboard() {
 
   return (
     <div className="sl-content sl-adm">
-      <header className="sl-dash-head">
-        <div>
-          <h1>
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">Admin console</div>
+
+          <h1 className="sl-ph-title">
             {greeting()}, {user?.displayName || user?.username}
           </h1>
           <p>Here&apos;s what needs you and how StreamLine is doing.</p>
         </div>
-        <div className="sl-adm-flags">
+        <div className="sl-ph-actions sl-adm-flags">
           <Link
             href="/admin/settings"
             className={`sl-flag ${d.settings.signupsEnabled ? 'ok' : 'warn'}`}

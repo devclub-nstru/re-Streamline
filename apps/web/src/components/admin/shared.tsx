@@ -134,19 +134,19 @@ export function describeAudit(e: {
       return { text: `deleted category “${t}”`, detail: null };
     case 'recording.takedown':
       return {
-        text: `removed the replay “${t}”${d.creator ? ` by ${String(d.creator)}` : ''}`,
+        text: `removed ${t ? `the replay “${t}”` : 'a replay'}${d.creator ? ` by ${String(d.creator)}` : ''}`,
         detail: reasonText(d) || null
       };
     case 'recording.restore':
-      return { text: `restored the replay “${t}”`, detail: null };
+      return { text: `restored ${t ? `the replay “${t}”` : 'a replay'}`, detail: null };
     case 'recording.delete':
       return {
-        text: `permanently deleted the replay “${t}”${d.creator ? ` by ${String(d.creator)}` : ''}`,
+        text: `permanently deleted ${t ? `the replay “${t}”` : 'a replay'}${d.creator ? ` by ${String(d.creator)}` : ''}`,
         detail: d.reason ? `“${String(d.reason)}”` : null
       };
     case 'meeting.end':
       return {
-        text: `ended the meeting “${t}”${d.host ? ` hosted by ${String(d.host)}` : ''}`,
+        text: `ended ${t ? `the meeting “${t}”` : 'a meeting'}${d.host ? ` hosted by ${String(d.host)}` : ''}`,
         detail: reasonText(d) || null
       };
     case 'user.profile_reset':
@@ -162,7 +162,7 @@ export function describeAudit(e: {
       return { text: `added a staff note${t ? ` on ${t}` : ''}`, detail: null };
     case 'user.delete':
       return {
-        text: `deleted the account ${t}`,
+        text: `deleted ${t ? `the account ${t}` : 'an account'}`,
         detail: d.reason ? `“${String(d.reason)}”` : null
       };
     default:

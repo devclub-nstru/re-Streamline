@@ -30,17 +30,23 @@ function Audit() {
 
   return (
     <div className="sl-content sl-adm">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Audit log</h1>
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">
+            <Link href="/admin">Admin console</Link>
+          </div>
+
+          <h1 className="sl-ph-title">Audit log</h1>
           <p>
             Every staff action, who took it and why. Append-only; export it for reviews or
             regulators.
           </p>
         </div>
-        <a className="sl-btn" href={api.admin.auditExportUrl(filters)} download>
-          <Download size={15} /> Export CSV
-        </a>
+        <div className="sl-ph-actions">
+          <a className="sl-btn" href={api.admin.auditExportUrl(filters)} download>
+            <Download size={15} /> Export CSV
+          </a>
+        </div>
       </header>
       <section className="sl-panel">
         <form

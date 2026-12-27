@@ -1,6 +1,6 @@
 'use client';
 
-/** Last-resort boundary (errors in the root layout). Must render its own <html>. */
+/** Last-resort boundary (errors in the root layout). Must render its own <html>, so styles are inline. */
 export default function GlobalError({
   error,
   reset
@@ -12,37 +12,61 @@ export default function GlobalError({
     <html lang="en">
       <body
         style={{
-          fontFamily: 'system-ui, sans-serif',
+          fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
           display: 'grid',
           placeItems: 'center',
           minHeight: '100vh',
           margin: 0,
-          background: '#f4f2fb',
-          color: '#16131f'
+          background: '#f3f3f1',
+          color: '#1b1b1a'
         }}
       >
-        <div style={{ textAlign: 'center', padding: 24 }}>
-          <h1 style={{ fontSize: 22, marginBottom: 8 }}>StreamLine ran into a problem</h1>
-          <p style={{ color: '#5d5873', marginBottom: 20 }}>
-            Please try again. If it keeps happening, reload the page.
+        <div
+          style={{
+            maxWidth: 460,
+            margin: 16,
+            padding: '36px 32px',
+            borderRadius: 22,
+            background: '#ffffff',
+            border: '1px solid #e9e9e5'
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 14, color: '#73736e' }}>streamline</p>
+          <h1
+            style={{
+              margin: '14px 0 10px',
+              fontSize: 34,
+              fontWeight: 400,
+              lineHeight: 1.1,
+              letterSpacing: '-0.02em'
+            }}
+          >
+            Something went wrong.
+          </h1>
+          <p style={{ margin: '0 0 24px', fontSize: 15, lineHeight: 1.55, color: '#73736e' }}>
+            StreamLine hit an unexpected error. Try again, and if it keeps happening, reload the
+            page.
           </p>
           <button
             type="button"
             onClick={reset}
             style={{
-              background: '#5B46F5',
-              color: '#fff',
+              height: 44,
+              padding: '0 18px',
               border: 0,
               borderRadius: 10,
-              padding: '10px 18px',
-              fontWeight: 600,
+              background: '#1b1b1a',
+              color: '#ffffff',
+              font: 'inherit',
+              fontSize: 15,
+              fontWeight: 500,
               cursor: 'pointer'
             }}
           >
             Try again
           </button>
           {error.digest && (
-            <p style={{ marginTop: 14, fontSize: 12, color: '#8a85a0' }}>
+            <p style={{ margin: '18px 0 0', fontSize: 12.5, color: '#a3a39d' }}>
               Reference: {error.digest}
             </p>
           )}

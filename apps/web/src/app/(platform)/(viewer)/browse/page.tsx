@@ -1,138 +1,205 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useMemo } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import type { CategoryDTO, StreamDTO } from '@streamline/types';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { Clapperboard, Compass, Hash, Radio, X } from 'lucide-react';
+import type { StreamDTO } from '@streamline/types';
 import { api } from '@/lib/api';
-import { EmptyState, StreamCard, thumbStyle } from '@/components/app/ui';
+import { categoryMeta } from '@/lib/categories';
+import { StreamCard } from '@/components/app/ui';
 import { CardGridSkeleton } from '@/components/app/primitives';
+
+function Empty({
+  icon,
+  title,
+  children
+}: {
+  icon: React.ReactNode;
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="sl-sec-empty">
+      <span className="sl-sec-empty-ic">{icon}</span>
+      <b>{title}</b>
+      {children && <span>{children}</span>}
+    </div>
+  );
+}
 
 function BrowseContent() {
   const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const q = params.get('q') ?? '';
   const category = params.get('category') ?? '';
   const tag = params.get('tag') ?? '';
-  const [categories, setCategories] = useState<CategoryDTO[]>([]);
-  const [results, setResults] = useState<StreamDTO[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.streams
-      .categories()
-      .then(setCategories)
-      .catch(() => undefined);
-  }, []);
+  const set = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(params.toString());
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
-  useEffect(() => {
-    setResults(null);
-    setError(null);
-    const filters = {
-      q: q || undefined,
-      category: category || undefined,
-      tag: tag || undefined,
-      limit: 50
-    };
-    // Live streams come ranked by viewers (the API default for LIVE); past ones by recency.
-    Promise.all([
-      api.streams.list({ ...filters, status: 'LIVE' }),
-      api.streams.list({ ...filters, status: 'ENDED' })
-    ])
-      .then(([live, ended]) => setResults([...live.streams, ...ended.streams]))
-      .catch(() => setError('Could not load streams.'));
-  }, [q, category, tag]);
+  const { data: categories = [] } = useQuery({
+    queryKey: ['categories'],
+    queryFn: api.streams.categories,
+    staleTime: 60_000
+  });
+  const filters = { q: q || undefined, category: category || undefined, tag: tag || undefined };
+  // Live streams come ranked by viewers (the API default for LIVE); past ones by recency.
+  const { data: live, isLoading: liveLoading } = useQuery({
+    queryKey: ['explore', 'live', q, category, tag],
+    queryFn: async () =>
+      (await api.streams.list({ ...filters, status: 'LIVE', limit: 50 })).streams,
+    refetchInterval: 20_000
+  });
+  const { data: past, isLoading: pastLoading } = useQuery({
+    queryKey: ['explore', 'past', q, category, tag],
+    queryFn: async () =>
+      (await api.streams.list({ ...filters, status: 'ENDED', limit: 50 })).streams
+  });
 
+  // Tags that appear in what's on screen, most used first.
   const tags = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const s of results ?? []) for (const t of s.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16);
-  }, [results]);
+    for (const s of [...(live ?? []), ...(past ?? [])] as StreamDTO[])
+      for (const t of s.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14);
+  }, [live, past]);
 
-  const filterLabel = [
-    q && `“${q}”`,
-    category && categories.find((c) => c.slug === category)?.name,
-    tag && `#${tag}`
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const liveByCat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of live ?? [])
+      if (s.category) m.set(s.category.slug, (m.get(s.category.slug) ?? 0) + 1);
+    return m;
+  }, [live]);
 
-  const live = (results ?? []).filter((s) => s.status === 'LIVE');
-  const past = (results ?? []).filter((s) => s.status !== 'LIVE');
+  const catName = categories.find((c) => c.slug === category)?.name;
+  const filtered = !!(q || category || tag);
+  const scope = [q && `“${q}”`, catName, tag && `#${tag}`].filter(Boolean).join(', ');
 
   return (
-    <>
-      <div className="sl-section-head" style={{ marginTop: 0 }}>
-        <h2>Categories</h2>
-        {(q || category || tag) && <Link href="/browse">Clear filters</Link>}
-      </div>
-      <div
-        className="sl-vgrid"
-        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}
-      >
-        {categories.map((c) => (
-          <Link
-            key={c.id}
-            href={category === c.slug ? '/browse' : `/browse?category=${c.slug}`}
-            className={`sl-cat ${category === c.slug ? 'on' : ''}`}
-            style={thumbStyle(c.slug)}
+    <div className="sl-explore">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">Explore</div>
+          <h1 className="sl-ph-title">{catName ?? (q ? 'Search' : tag ? `#${tag}` : 'Explore')}</h1>
+          <p>
+            {filtered
+              ? `Live channels and past broadcasts for ${scope}.`
+              : 'Live channels right now, and past broadcasts from across StreamLine.'}
+          </p>
+        </div>
+        {filtered && (
+          <div className="sl-ph-actions">
+            <Link href="/browse" className="sl-btn">
+              <X size={15} /> Clear filters
+            </Link>
+          </div>
+        )}
+      </header>
+
+      <div className="sl-explore-filters">
+        <div className="sl-chx-chips" role="radiogroup" aria-label="Category">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!category}
+            className={!category ? 'on' : ''}
+            onClick={() => set({ category: null })}
           >
-            {c.name}
-            <small>{category === c.slug ? 'Selected' : 'Browse'}</small>
-          </Link>
-        ))}
-      </div>
-
-      {tags.length > 0 && (
-        <>
-          <div className="sl-section-head">
-            <h2>Tags</h2>
-          </div>
-          <div className="sl-row">
-            {tags.map(([t]) => (
-              <Link
-                key={t}
-                href={`/browse?tag=${t}`}
-                className={`sl-chip ${tag === t ? 'on' : ''}`}
+            <Compass size={15} /> All
+          </button>
+          {categories.map((c) => {
+            const { icon: CatIcon } = categoryMeta(c.slug);
+            const n = liveByCat.get(c.slug) ?? 0;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={category === c.slug}
+                className={category === c.slug ? 'on' : ''}
+                onClick={() => set({ category: category === c.slug ? null : c.slug })}
               >
-                #{t}
-              </Link>
+                <CatIcon size={15} /> {c.name}
+                {n > 0 && <span className="sl-explore-n">{n} live</span>}
+              </button>
+            );
+          })}
+        </div>
+        {tags.length > 0 && (
+          <div className="sl-explore-tags" aria-label="Popular tags">
+            <Hash size={14} />
+            {tags.map(([t]) => (
+              <button
+                key={t}
+                type="button"
+                className={tag === t ? 'on' : ''}
+                onClick={() => set({ tag: tag === t ? null : t })}
+              >
+                {t}
+              </button>
             ))}
           </div>
-        </>
-      )}
-
-      <div className="sl-section-head">
-        <h2>{filterLabel ? `Live results for ${filterLabel}` : 'Trending now'}</h2>
-        {!filterLabel && <span className="sl-muted">Most watched first</span>}
+        )}
       </div>
-      {error && <p className="sl-muted">{error}</p>}
-      {results === null ? (
-        <CardGridSkeleton count={8} />
-      ) : live.length === 0 ? (
-        <div className="sl-card">
-          <EmptyState title="No live streams match" />
-        </div>
-      ) : (
-        <div className="sl-vgrid">
-          {live.map((s) => (
-            <StreamCard key={s.id} stream={s} />
-          ))}
-        </div>
-      )}
 
-      {past.length > 0 && (
-        <>
-          <div className="sl-section-head">
-            <h2>Past broadcasts</h2>
-          </div>
-          <div className="sl-vgrid">
-            {past.map((s) => (
-              <StreamCard key={s.id} stream={s} />
-            ))}
-          </div>
-        </>
-      )}
-    </>
+      <section className="sl-sec">
+        <h2 className="sl-sec-head">
+          <span className="sl-live-dot" /> Live now
+          {live && live.length > 0 && <span className="sl-sec-count">{live.length}</span>}
+          <span className="sl-chx-sec-action sl-muted">Most watched first</span>
+        </h2>
+        <div className="sl-sec-card sl-explore-shelf">
+          {liveLoading ? (
+            <CardGridSkeleton count={4} />
+          ) : !live || live.length === 0 ? (
+            <Empty
+              icon={<Radio size={18} />}
+              title={filtered ? 'Nobody is live here right now' : 'Nobody is live right now'}
+            >
+              {filtered
+                ? 'Past broadcasts are below.'
+                : 'Catch up on past broadcasts below, or go live yourself.'}
+            </Empty>
+          ) : (
+            <div className="sl-vgrid">
+              {live.map((s) => (
+                <StreamCard key={s.id} stream={s} />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="sl-sec">
+        <h2 className="sl-sec-head">
+          <Clapperboard size={16} /> Past broadcasts
+          {past && past.length > 0 && <span className="sl-sec-count">{past.length}</span>}
+        </h2>
+        <div className="sl-sec-card sl-explore-shelf">
+          {pastLoading ? (
+            <CardGridSkeleton count={8} />
+          ) : !past || past.length === 0 ? (
+            <Empty icon={<Clapperboard size={18} />} title="No past broadcasts yet" />
+          ) : (
+            <div className="sl-vgrid">
+              {past.map((s) => (
+                <StreamCard key={s.id} stream={s} />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
   );
 }
 

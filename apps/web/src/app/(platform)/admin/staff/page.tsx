@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Crown, MailPlus, ShieldCheck } from 'lucide-react';
@@ -97,20 +98,25 @@ function Staff() {
   };
 
   return (
-    <>
-      <div className="sl-page-head">
-        <div>
-          <h2>Staff & roles</h2>
+    <div className="sl-content sl-adm">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">
+            <Link href="/admin">Admin console</Link>
+          </div>
+          <h1 className="sl-ph-title">Staff & roles</h1>
           <p>
             Admins handle reports, users, streams and categories. Super admins can also manage staff
             and see the audit log. The last super admin can&apos;t be removed.
           </p>
         </div>
-        <button type="button" className="sl-btn sl-btn-primary" onClick={() => setOpen(true)}>
-          <MailPlus size={16} />
-          Add staff
-        </button>
-      </div>
+        <div className="sl-ph-actions">
+          <button type="button" className="sl-btn sl-btn-primary" onClick={() => setOpen(true)}>
+            <MailPlus size={16} />
+            Add staff
+          </button>
+        </div>
+      </header>
 
       <div className="sl-card">
         <div className="sl-card-head">
@@ -290,7 +296,7 @@ function Staff() {
           </div>
         </form>
       </Modal>
-    </>
+    </div>
   );
 }
 

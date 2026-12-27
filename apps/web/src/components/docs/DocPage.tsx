@@ -28,7 +28,27 @@ function useActiveSection(ids: string[]) {
   return active;
 }
 
+/** How far the reader is through the page (0–1). */
+function useProgress() {
+  const [p, setP] = useState(0);
+  useEffect(() => {
+    const on = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setP(max > 0 ? Math.min(1, window.scrollY / max) : 0);
+    };
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    window.addEventListener('resize', on);
+    return () => {
+      window.removeEventListener('scroll', on);
+      window.removeEventListener('resize', on);
+    };
+  }, []);
+  return p;
+}
+
 export function DocPage({ doc }: { doc: DocEntry }) {
+  const progress = useProgress();
   const legal = useLegal();
   const { user } = useSession();
   const sections = doc.sections(legal);
@@ -44,6 +64,11 @@ export function DocPage({ doc }: { doc: DocEntry }) {
 
   return (
     <div className="sl-docs-page">
+      <div
+        className="sl-docs-progress"
+        style={{ width: '100%', transform: `scaleX(${progress})` }}
+        aria-hidden="true"
+      />
       <article className="sl-docs-article">
         <div className="sl-docs-crumbs">
           <Link href="/docs">Docs</Link>
