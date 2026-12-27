@@ -58,18 +58,18 @@ function SuggestedChannels({
 }) {
   if (suggestions.length === 0) return null;
   return (
-    <section>
-      <div className="sl-section-head">
-        <h2>
-          <Sparkles size={18} /> Channels you might like
-        </h2>
-        <Link href="/browse">
-          <Compass size={14} /> Explore
-        </Link>
-      </div>
-      <div className="sl-suggest-grid">
+    <section className="sl-sec">
+      <h2 className="sl-sec-head">
+        <Sparkles size={16} /> Channels you might like
+        <span className="sl-chx-sec-action">
+          <Link href="/browse" className="sl-chx-link">
+            Explore
+          </Link>
+        </span>
+      </h2>
+      <div className="sl-sec-body sl-suggest-grid">
         {suggestions.map((s) => (
-          <div key={s.username} className="sl-suggest">
+          <div key={s.username} className="sl-sec-card sl-suggest">
             <Link href={`/channel/${s.username}`} className="sl-suggest-who">
               <Avatar name={s.username} size={48} />
               <span>
@@ -110,68 +110,70 @@ function FollowingRail({
   const live = list.filter((f) => f.liveStream).length;
 
   return (
-    <aside className="sl-rail" aria-label="Channels you follow">
-      <div className="sl-rail-head">
-        <b>Channels you follow</b>
-        <span>
+    <aside className="sl-sec sl-rail" aria-label="Channels you follow">
+      <h2 className="sl-sec-head">
+        Channels you follow
+        <span className="sl-sec-count">
           {list.length}
           {live > 0 && <em> · {live} live</em>}
         </span>
-      </div>
-      {list.length > 8 && (
-        <label className="sl-rail-filter">
-          <Search size={15} />
-          <input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter channels"
-            aria-label="Filter channels you follow"
-          />
-        </label>
-      )}
-      {list.length === 0 ? (
-        <div className="sl-rail-empty">
-          <p>You aren&apos;t following anyone yet.</p>
-          <Link href="/browse" className="sl-btn sl-btn-sm">
-            <Compass size={15} />
-            Explore channels
-          </Link>
-        </div>
-      ) : (
-        <div className="sl-rail-list">
-          {shown.map((f) => (
-            <div key={f.username} className="sl-rail-item">
-              <Link
-                href={f.liveStream ? `/watch/${f.liveStream.id}` : `/channel/${f.username}`}
-                className="sl-rail-main"
-              >
-                <span className={`sl-chan-av ${f.liveStream ? 'live' : ''}`}>
-                  <Avatar name={f.username} size={36} />
-                </span>
-                <span className="sl-rail-meta">
-                  <b>{f.username}</b>
-                  {f.liveStream ? (
-                    <small className="live">● Live · {f.liveStream.title}</small>
-                  ) : (
-                    <small>Followed {new Date(f.followedAt).toLocaleDateString()}</small>
-                  )}
-                </span>
-              </Link>
-              <Tip label="Unfollow">
-                <button
-                  type="button"
-                  className="sl-icon-btn sl-rail-unfollow"
-                  onClick={() => onUnfollow(f.username)}
-                  aria-label={`Unfollow ${f.username}`}
+      </h2>
+      <div className="sl-sec-card sl-rail-card">
+        {list.length > 8 && (
+          <label className="sl-rail-filter">
+            <Search size={15} />
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Filter channels"
+              aria-label="Filter channels you follow"
+            />
+          </label>
+        )}
+        {list.length === 0 ? (
+          <div className="sl-rail-empty">
+            <p>You aren&apos;t following anyone yet.</p>
+            <Link href="/browse" className="sl-btn sl-btn-sm">
+              <Compass size={15} />
+              Explore channels
+            </Link>
+          </div>
+        ) : (
+          <div className="sl-rail-list">
+            {shown.map((f) => (
+              <div key={f.username} className="sl-rail-item">
+                <Link
+                  href={f.liveStream ? `/watch/${f.liveStream.id}` : `/channel/${f.username}`}
+                  className="sl-rail-main"
                 >
-                  <HeartOff size={16} />
-                </button>
-              </Tip>
-            </div>
-          ))}
-          {shown.length === 0 && <p className="sl-rail-none">No channel matches “{filter}”.</p>}
-        </div>
-      )}
+                  <span className={`sl-chan-av ${f.liveStream ? 'live' : ''}`}>
+                    <Avatar name={f.username} size={36} />
+                  </span>
+                  <span className="sl-rail-meta">
+                    <b>{f.username}</b>
+                    {f.liveStream ? (
+                      <small className="live">● Live · {f.liveStream.title}</small>
+                    ) : (
+                      <small>Followed {new Date(f.followedAt).toLocaleDateString()}</small>
+                    )}
+                  </span>
+                </Link>
+                <Tip label="Unfollow">
+                  <button
+                    type="button"
+                    className="sl-icon-btn sl-rail-unfollow"
+                    onClick={() => onUnfollow(f.username)}
+                    aria-label={`Unfollow ${f.username}`}
+                  >
+                    <HeartOff size={16} />
+                  </button>
+                </Tip>
+              </div>
+            ))}
+            {shown.length === 0 && <p className="sl-rail-none">No channel matches “{filter}”.</p>}
+          </div>
+        )}
+      </div>
     </aside>
   );
 }
@@ -284,13 +286,14 @@ export default function FollowingPage() {
   return (
     <div className="sl-follow-layout">
       <div className="sl-follow-main">
-        <header className="sl-follow-head">
-          <div>
-            <h1>Following</h1>
+        <header className="sl-ph">
+          <div className="sl-ph-text">
+            <div className="sl-ph-crumb">Your feed</div>
+            <h1 className="sl-ph-title">Following</h1>
             <p>
               {list.length === 0
-                ? 'Follow channels to build your feed.'
-                : `${list.length} channel${list.length === 1 ? '' : 's'} · ${live.length} live now`}
+                ? 'Follow channels to see their live streams and replays here.'
+                : 'Live streams and new replays from the channels you follow.'}
             </p>
           </div>
         </header>
@@ -314,46 +317,53 @@ export default function FollowingPage() {
           </div>
         ) : (
           <>
-            <section>
-              <div className="sl-section-head">
-                <h2>
-                  <span className="sl-live-dot" /> Live now
-                </h2>
+            <section className="sl-sec">
+              <h2 className="sl-sec-head">
+                <span className="sl-live-dot" /> Live now
+                {live.length > 0 && <span className="sl-sec-count">{live.length}</span>}
+              </h2>
+              <div className="sl-sec-card sl-explore-shelf">
+                {live.length === 0 ? (
+                  <div className="sl-sec-empty">
+                    <span className="sl-sec-empty-ic">
+                      <Radio size={18} />
+                    </span>
+                    <b>Nobody you follow is live</b>
+                    <span>We&apos;ll notify you when they start streaming.</span>
+                  </div>
+                ) : (
+                  <div className="sl-vgrid">
+                    {live.map((s) => (
+                      <StreamCard key={s.id} stream={s} />
+                    ))}
+                  </div>
+                )}
               </div>
-              {live.length === 0 ? (
-                <div className="sl-status-pill">
-                  <Radio size={15} />
-                  Nobody you follow is live right now. We&apos;ll notify you when they go live.
-                </div>
-              ) : (
-                <div className="sl-vgrid">
-                  {live.map((s) => (
-                    <StreamCard key={s.id} stream={s} />
-                  ))}
-                </div>
-              )}
             </section>
 
-            <section>
-              <div className="sl-section-head">
-                <h2>
-                  <Clapperboard size={18} /> Latest from your channels
-                </h2>
+            <section className="sl-sec">
+              <h2 className="sl-sec-head">
+                <Clapperboard size={16} /> Latest replays
+              </h2>
+              <div className="sl-sec-card sl-explore-shelf">
+                {replaysQ.isLoading ? (
+                  <CardGridSkeleton count={3} />
+                ) : replays.length === 0 ? (
+                  <div className="sl-sec-empty">
+                    <span className="sl-sec-empty-ic">
+                      <Clapperboard size={18} />
+                    </span>
+                    <b>No replays yet</b>
+                    <span>Replays from channels you follow appear here after their streams.</span>
+                  </div>
+                ) : (
+                  <div className="sl-vgrid">
+                    {replays.map((r) => (
+                      <RecordingCard key={r.id} recording={r} />
+                    ))}
+                  </div>
+                )}
               </div>
-              {replaysQ.isLoading ? (
-                <CardGridSkeleton count={3} />
-              ) : replays.length === 0 ? (
-                <div className="sl-status-pill">
-                  <Clapperboard size={15} />
-                  Replays from channels you follow appear here after their streams.
-                </div>
-              ) : (
-                <div className="sl-vgrid">
-                  {replays.map((r) => (
-                    <RecordingCard key={r.id} recording={r} />
-                  ))}
-                </div>
-              )}
             </section>
           </>
         )}

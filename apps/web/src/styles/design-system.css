@@ -3325,11 +3325,6 @@
   font-weight: 450;
   color: var(--text);
 }
-.sl-replay-card {
-  padding: 12px;
-  display: grid;
-  gap: 10px;
-}
 .sl-replay-body {
   display: grid;
   gap: 2px;
@@ -3339,30 +3334,6 @@
 }
 .sl-replay-body small {
   font-size: 13px;
-  color: var(--text-muted);
-}
-.sl-app .sl-dash-links .sl-rowlist-item {
-  padding: 0;
-}
-.sl-app .sl-dash-links a,
-.sl-app .sl-dash-links button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 14.5px;
-  color: var(--text);
-  text-align: left;
-}
-.sl-app .sl-dash-links a:hover,
-.sl-app .sl-dash-links button:hover {
-  background: var(--section);
-}
-.sl-dash-links svg {
   color: var(--text-muted);
 }
 
@@ -5961,6 +5932,7 @@ label.sl-sg-row-text {
   margin-left: auto;
   display: flex;
   align-items: center;
+  font-size: 14px;
 }
 .sl-app .sl-chx-link {
   display: inline-flex;
@@ -6714,5 +6686,637 @@ label.sl-sg-row-text {
   }
   .sl-app .sl-adm2-thumb {
     width: 84px;
+  }
+}
+
+/* ==========================================================================
+   Watch (live) and replay pages: one info layout for both.
+   Title, channel row with actions, then a grey details box. The chat and
+   the replay side panel are white cards with underline tabs.
+   ========================================================================== */
+.sl-app .sl-player {
+  border-radius: var(--r-section);
+  border: 0;
+}
+.sl-app .sl-player-state b {
+  font-size: 18px;
+  font-weight: 500;
+}
+.sl-watch .sl-vod-info {
+  margin-top: 20px;
+}
+.sl-app .sl-vod-info {
+  gap: 16px;
+}
+.sl-app .sl-vod-title {
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+}
+.sl-app .sl-vod-channel b {
+  font-size: 15.5px;
+  font-weight: 500;
+}
+.sl-app .sl-vod-channel small {
+  font-size: 13px;
+}
+.sl-app .sl-vod-channel .sl-btn {
+  margin-left: 4px;
+}
+.sl-app .sl-vod-desc {
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--r-section);
+  background: var(--section);
+  border: 1px solid var(--border);
+}
+.sl-app .sl-vod-stats {
+  gap: 4px 16px;
+  font-size: 14px;
+}
+.sl-app .sl-vod-stats b {
+  font-weight: 500;
+}
+.sl-app .sl-vod-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--live);
+}
+.sl-vod-live::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: sl-pulse 1.4s infinite;
+}
+.sl-app .sl-vod-chip {
+  height: 26px;
+  padding: 0 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.sl-app a.sl-vod-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--card);
+}
+.sl-app .sl-vod-tag {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.sl-app .sl-vod-tag:hover {
+  color: var(--text);
+}
+.sl-app .sl-vod-desc-text {
+  font-size: 14.5px;
+  color: var(--text-2);
+}
+.sl-app .sl-vod-quality {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.sl-app .sl-vod-more-btn {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* side panel (replay) and live chat */
+.sl-app .sl-vod-side,
+.sl-app .sl-chat {
+  border-radius: var(--r-section);
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: none;
+}
+.sl-app .sl-chat-head {
+  min-height: 50px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.sl-app .sl-vod-tabs {
+  gap: 22px;
+  padding: 0 16px;
+}
+.sl-app .sl-vod-tabs button {
+  flex: none;
+  position: relative;
+  height: 50px;
+  padding: 0 2px;
+  border-radius: 0;
+  font-size: 14.5px;
+  font-weight: 400;
+}
+.sl-app .sl-vod-tabs button.on {
+  background: none;
+}
+.sl-vod-tabs button.on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+.sl-app .sl-vod-tabs button span {
+  background: var(--soft);
+  color: var(--text-muted);
+}
+.sl-app .sl-upnext-item:hover {
+  background: var(--section);
+}
+.sl-app .sl-upnext-meta b {
+  font-weight: 450;
+}
+/* buttons on the dark player stay readable in light mode */
+.sl-app .sl-player-state .sl-btn-primary {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #1b1b1a;
+}
+
+/* ==========================================================================
+   Explore, Following and Notifications
+   ========================================================================== */
+.sl-explore-filters {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 26px;
+}
+.sl-explore-filters .sl-chx-chips {
+  margin: 0;
+}
+.sl-app .sl-explore-filters .sl-chx-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+}
+.sl-explore-n {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--live-soft);
+  color: var(--live);
+  font-size: 12px;
+  font-weight: 500;
+}
+.sl-chx-chips button.on .sl-explore-n {
+  background: var(--live);
+  color: var(--live-ink);
+}
+.sl-explore-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--text-subtle);
+}
+.sl-app .sl-explore-tags button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sl-app .sl-explore-tags button:hover,
+.sl-app .sl-explore-tags button.on {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sl-explore-shelf {
+  padding: 14px;
+}
+.sl-explore-shelf .sl-sec-empty {
+  padding: 26px 16px;
+}
+.sl-sec-head .sl-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 4px var(--live-soft);
+}
+
+/* following */
+.sl-app .sl-follow-layout {
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 22px;
+}
+.sl-follow-main .sl-sec {
+  margin-bottom: 22px;
+}
+.sl-app .sl-rail {
+  padding: 6px;
+  border-radius: var(--r-section);
+  background: var(--section);
+  gap: 0;
+}
+.sl-rail .sl-sec-count em {
+  font-style: normal;
+  color: var(--live);
+}
+.sl-rail-card {
+  padding: 6px;
+  display: grid;
+  gap: 6px;
+}
+.sl-app .sl-rail-item:hover {
+  background: var(--section);
+}
+.sl-app .sl-suggest-grid {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+}
+.sl-app .sl-suggest {
+  padding: 18px 14px 14px;
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+.sl-app .sl-suggest-who b {
+  font-weight: 450;
+}
+
+/* notifications */
+.sl-notifs {
+  max-width: 960px;
+}
+.sl-notifs-body {
+  margin-top: 24px;
+}
+.sl-app .sl-notif {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  color: var(--text);
+  transition: background 0.15s;
+}
+.sl-notif + .sl-notif {
+  border-top: 1px solid var(--border);
+}
+.sl-app .sl-notif:hover {
+  background: var(--section);
+}
+.sl-notif-av {
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+}
+.sl-notif-av.live {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--live);
+}
+.sl-notif-av i {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--card);
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.sl-notif-ic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--section);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+.sl-notif-ic.warn {
+  background: var(--amber-soft);
+  border-color: transparent;
+  color: var(--amber);
+}
+.sl-notif-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.sl-notif-text b {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.sl-notif.unread .sl-notif-text b {
+  font-weight: 500;
+  color: var(--text);
+}
+.sl-notif-text span {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.sl-notif-text small {
+  font-size: 12.5px;
+  color: var(--text-subtle);
+}
+.sl-notif-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--live);
+}
+@media (max-width: 1100px) {
+  .sl-app .sl-follow-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sl-app .sl-rail {
+    position: static;
+    max-height: none;
+  }
+}
+
+/* ==========================================================================
+   Admin console: the older pages (dashboard, reports, users, user, live
+   streams, appeals, categories, staff, audit) on the design system. Panels
+   become flat white cards, counters become glance cards, tables get the
+   settings-table header, filter tabs become underline tabs.
+   ========================================================================== */
+.sl-app .sl-adm {
+  gap: 22px;
+}
+.sl-adm > .sl-ph {
+  margin-bottom: 4px;
+}
+.sl-app .sl-adm .sl-panel,
+.sl-app .sl-adm .sl-card,
+.sl-app .sl-adm .sl-stat,
+.sl-app .sl-adm .sl-adm-card {
+  border-radius: var(--r-section);
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+.sl-app .sl-adm .sl-panel-head h2,
+.sl-app .sl-adm .sl-card-head {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+.sl-app .sl-adm .sl-card-head .sl-muted {
+  font-weight: 400;
+}
+.sl-app .sl-adm .sl-panel-link {
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* counters */
+.sl-app .sl-adm .sl-adm-attn,
+.sl-app .sl-adm .sl-stats {
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--r-section);
+  background: var(--section);
+  border: 1px solid var(--border);
+}
+.sl-app .sl-adm .sl-adm-card,
+.sl-app .sl-adm .sl-stat {
+  border-radius: var(--r-card);
+}
+.sl-app .sl-adm .sl-adm-card b,
+.sl-app .sl-adm .sl-stat-value {
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+.sl-app .sl-adm .sl-adm-card-ic,
+.sl-app .sl-adm .sl-stat-ic {
+  border-radius: 10px;
+  background: var(--section);
+  border: 1px solid var(--border);
+}
+.sl-app .sl-adm .sl-adm-card.alert {
+  border-color: color-mix(in srgb, var(--live) 45%, var(--border));
+}
+.sl-app .sl-adm .sl-flag {
+  height: 34px;
+  border-radius: 99px;
+}
+
+/* filter tabs become underline tabs */
+.sl-app .sl-adm .sl-filter-tabs {
+  gap: 22px;
+}
+.sl-app .sl-adm .sl-filter-tabs button {
+  position: relative;
+  height: 38px;
+  padding: 0 2px;
+  border-radius: 0;
+  background: none;
+  font-size: 14.5px;
+  font-weight: 400;
+}
+.sl-app .sl-adm .sl-filter-tabs button:hover {
+  background: none;
+}
+.sl-app .sl-adm .sl-filter-tabs button.on {
+  background: none;
+}
+.sl-adm .sl-filter-tabs button.on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+.sl-app .sl-adm .sl-filter-tabs button span {
+  background: var(--soft);
+  color: var(--text-muted);
+}
+.sl-app .sl-adm .sl-content-bar {
+  padding: 12px 18px;
+}
+
+/* tables */
+.sl-app .sl-adm .sl-table th {
+  padding: 11px 18px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-muted);
+  background: var(--section);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.sl-app .sl-adm .sl-table td {
+  padding: 13px 18px;
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+}
+.sl-app .sl-adm .sl-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.sl-app .sl-adm .sl-table tbody tr:hover td {
+  background: var(--section);
+}
+.sl-app .sl-adm .sl-table td b {
+  font-weight: 450;
+}
+.sl-app .sl-adm .sl-card > .sl-table {
+  margin-top: 12px;
+}
+
+/* user page */
+.sl-app .sl-adm-profile-id h1 {
+  font-size: 34px;
+  font-weight: 400;
+  letter-spacing: -0.022em;
+}
+.sl-app .sl-adm .sl-adm-statgrid {
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--r-section);
+  background: var(--section);
+  border: 1px solid var(--border);
+}
+.sl-app .sl-adm .sl-adm-statgrid div {
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+.sl-app .sl-adm .sl-adm-statgrid b {
+  font-size: 22px;
+  font-weight: 400;
+}
+.sl-app .sl-adm .sl-adm-suspended {
+  border-radius: var(--r-card);
+}
+.sl-app .sl-adm-back {
+  font-size: 15px;
+  color: var(--text-muted);
+}
+.sl-app .sl-adm-back:hover {
+  color: var(--text);
+}
+
+/* Creator Studio: Recordings and Moderation on the same patterns */
+.sl-glance-of {
+  font-size: 14px;
+  color: var(--text-muted);
+  letter-spacing: 0;
+}
+.sl-app .sl-mod > .sl-mod-tabs {
+  margin-top: -4px;
+}
+.sl-app .sl-mod .sl-mod-h3 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 400;
+}
+.sl-app .sl-adm .sl-shield h2 {
+  font-size: 19px;
+  font-weight: 400;
+}
+.sl-app .sl-adm .sl-attn-card {
+  border-radius: var(--r-card);
+}
+.sl-app .sl-studio-page .sl-bulk-bar {
+  margin: 0 0 6px;
+  border-radius: var(--r-card);
+}
+
+/* ==========================================================================
+   404
+   ========================================================================== */
+.sl-404 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 48px;
+  max-width: 1080px;
+  margin: 40px auto;
+}
+.sl-404-screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--r-section);
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 2px, transparent 2px 4px), #121211;
+}
+.sl-404-screen b {
+  font-size: clamp(72px, 10vw, 140px);
+  font-weight: 400;
+  letter-spacing: -0.05em;
+  color: rgba(255, 255, 255, 0.92);
+}
+.sl-404-tally {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.sl-404-tally::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+}
+.sl-app .sl-404-text h1 {
+  margin: 0;
+  font-size: 46px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.sl-app .sl-404-text p {
+  margin: 16px 0 0;
+  max-width: 48ch;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+.sl-404-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 26px;
+}
+@media (max-width: 860px) {
+  .sl-404 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin: 8px auto;
+  }
+  .sl-app .sl-404-text h1 {
+    font-size: 34px;
   }
 }

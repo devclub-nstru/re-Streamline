@@ -40,9 +40,11 @@ export function SuspendedNotice({
   };
 
   return (
-    <div className="auth-suspended" role="alert">
-      <h2 className="auth-form-title">Your account is suspended</h2>
-      <dl className="auth-suspended-facts">
+    <div className="sl-auth-suspended" role="alert">
+      <div className="sl-auth-head">
+        <h1>Your account is suspended</h1>
+      </div>
+      <dl className="sl-auth-suspended-facts">
         <div>
           <dt>Reason</dt>
           <dd>
@@ -64,7 +66,7 @@ export function SuspendedNotice({
           </dd>
         </div>
       </dl>
-      <p className="auth-suspended-help">
+      <p className="sl-auth-suspended-help">
         While suspended you can&apos;t sign in, stream or chat. Read our{' '}
         <Link href="/docs/guidelines" target="_blank">
           Community Guidelines
@@ -77,7 +79,7 @@ export function SuspendedNotice({
       </p>
 
       {appeal?.status === 'PENDING' ? (
-        <div className="auth-suspended-status">
+        <div className="sl-auth-suspended-status">
           <b>Review requested</b>
           <span>
             You asked for a review on {new Date(appeal.createdAt).toLocaleDateString()}. We&apos;ll
@@ -85,7 +87,7 @@ export function SuspendedNotice({
           </span>
         </div>
       ) : appeal?.status === 'DENIED' ? (
-        <div className="auth-suspended-status">
+        <div className="sl-auth-suspended-status">
           <b>Review completed: the suspension stays</b>
           {appeal.resolution && <span>“{appeal.resolution}”</span>}
           <span>
@@ -97,7 +99,7 @@ export function SuspendedNotice({
           </span>
         </div>
       ) : (
-        <form onSubmit={submit} className="auth-suspended-form">
+        <form onSubmit={submit} className="sl-auth-suspended-form">
           <label htmlFor="appeal">
             Think this is a mistake? Ask for a review (once per suspension).
           </label>
@@ -109,10 +111,10 @@ export function SuspendedNotice({
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Explain what happened and why the suspension should be lifted."
           />
-          {error && <p className="auth-suspended-error">{error}</p>}
+          {error && <p className="sl-auth-suspended-error">{error}</p>}
           <button
             type="submit"
-            className="auth-submit-btn"
+            className="sl-auth-btn"
             disabled={busy || message.trim().length < 20}
           >
             {busy ? 'Sending…' : 'Request a review'}
@@ -124,8 +126,8 @@ export function SuspendedNotice({
           </small>
         </form>
       )}
-      <button type="button" className="auth-suspended-back" onClick={onBack}>
-        ← Use a different account
+      <button type="button" className="sl-auth-suspended-back" onClick={onBack}>
+        Use a different account
       </button>
     </div>
   );

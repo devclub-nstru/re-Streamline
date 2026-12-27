@@ -190,10 +190,10 @@ export default function RecordingsPage() {
   if (!user || isLoading) return <PageSkeleton cards={4} />;
 
   return (
-    <div className="sl-content">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Recordings</h1>
+    <div className="sl-studio-page">
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <h1 className="sl-ph-title">Recordings</h1>
           <p>
             Every broadcast is saved in all qualities while “Save a replay” is on. Choose what
             viewers can watch.
@@ -201,96 +201,85 @@ export default function RecordingsPage() {
         </div>
       </header>
 
-      <div className="sl-stats">
-        <div className="sl-stat">
-          <div className="sl-stat-top">
-            <span className="sl-stat-ic">
-              <Clapperboard size={16} />
+      <div className="sl-sec sl-adm2-glance">
+        <div className="sl-sec-body sl-adm2-cols-4">
+          <div className="sl-sec-card sl-glance">
+            <span className="sl-glance-k">
+              <Clapperboard size={15} /> Replays
             </span>
-            Replays
+            <b>{ready.length}</b>
+            <small>
+              {counts.processing ? `${counts.processing} recording now` : 'Ready to watch'}
+            </small>
           </div>
-          <div className="sl-stat-value">{ready.length}</div>
-          <div className="sl-stat-hint">
-            {counts.processing ? `${counts.processing} recording now` : 'Ready to watch'}
-          </div>
-        </div>
-        <div className="sl-stat">
-          <div className="sl-stat-top">
-            <span className="sl-stat-ic">
-              <Clock size={16} />
+          <div className="sl-sec-card sl-glance">
+            <span className="sl-glance-k">
+              <Clock size={15} /> Total length
             </span>
-            Total length
+            <b>{hoursText(totalSeconds)}</b>
+            <small>Across all replays</small>
           </div>
-          <div className="sl-stat-value">{hoursText(totalSeconds)}</div>
-          <div className="sl-stat-hint">Across all replays</div>
-        </div>
-        <div className="sl-stat">
-          <div className="sl-stat-top">
-            <span className="sl-stat-ic">
-              <HardDrive size={16} />
+          <div className="sl-sec-card sl-glance">
+            <span className="sl-glance-k">
+              <HardDrive size={15} /> Storage used
             </span>
-            Storage used
+            <b>{formatBytes(totalBytes)}</b>
+            <small>All qualities included</small>
           </div>
-          <div className="sl-stat-value">{formatBytes(totalBytes)}</div>
-          <div className="sl-stat-hint">All qualities included</div>
-        </div>
-        <div className="sl-stat">
-          <div className="sl-stat-top">
-            <span className="sl-stat-ic">
-              <Eye size={16} />
+          <div className="sl-sec-card sl-glance">
+            <span className="sl-glance-k">
+              <Eye size={15} /> Public
             </span>
-            Visibility
+            <b>
+              {publicCount}
+              <span className="sl-glance-of"> of {ready.length}</span>
+            </b>
+            <small>{ready.length - publicCount} hidden from viewers</small>
           </div>
-          <div className="sl-stat-value">
-            {publicCount}
-            <span className="sl-stat-of"> / {ready.length} public</span>
-          </div>
-          <div className="sl-stat-hint">{ready.length - publicCount} hidden from viewers</div>
         </div>
       </div>
 
-      <section className="sl-panel sl-content-panel" style={{ marginTop: 18 }}>
-        <div className="sl-content-bar">
-          <div className="sl-filter-tabs" role="tablist" aria-label="Filter recordings">
-            {FILTERS.map(([f, label]) => (
-              <button
-                key={f}
-                type="button"
-                role="tab"
-                aria-selected={filter === f}
-                className={filter === f ? 'on' : ''}
-                onClick={() => {
-                  setFilter(f);
-                  setSelected(new Set());
-                }}
-              >
-                {label}
-                <span>{counts[f]}</span>
-              </button>
-            ))}
-          </div>
-          <div className="sl-content-tools">
-            <label className="sl-content-search">
-              <Search size={15} />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search recordings"
-                aria-label="Search recordings"
-              />
-            </label>
-            <select
-              className="sl-input sl-content-sort"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-              aria-label="Sort recordings"
-            >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="longest">Longest</option>
-              <option value="largest">Largest</option>
-            </select>
-          </div>
+      <div className="sl-utabs sl-studio-tabs" role="tablist" aria-label="Filter recordings">
+        {FILTERS.map(([f, label]) => (
+          <button
+            key={f}
+            type="button"
+            role="tab"
+            aria-selected={filter === f}
+            className={filter === f ? 'on' : ''}
+            onClick={() => {
+              setFilter(f);
+              setSelected(new Set());
+            }}
+          >
+            {label}
+            <span className="sl-utabs-n">{counts[f]}</span>
+          </button>
+        ))}
+      </div>
+
+      <section className="sl-sec" aria-label="Your recordings">
+        <div className="sl-sec-toolbar">
+          <label className="sl-toolbar-search">
+            <Search size={15} />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search recordings"
+              aria-label="Search recordings"
+            />
+          </label>
+          <select
+            className="sl-toolbar-select"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+            aria-label="Sort recordings"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="longest">Longest</option>
+            <option value="largest">Largest</option>
+          </select>
         </div>
 
         {selected.size > 0 && (
@@ -330,188 +319,199 @@ export default function RecordingsPage() {
           </div>
         )}
 
-        {shown.length === 0 ? (
-          <div className="sl-content-empty">
-            <p>{q ? `No recordings match “${q}”.` : EMPTY[filter]}</p>
-            {filter === 'all' && !q && (
-              <Link href="/studio/streams" className="sl-btn sl-btn-primary">
-                Go to streams
-              </Link>
-            )}
-          </div>
-        ) : (
-          <table className="sl-table sl-streams-table sl-rec-table">
-            <thead>
-              <tr>
-                <th className="sl-rec-check">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all"
-                    checked={allSelected}
-                    onChange={() =>
-                      setSelected(allSelected ? new Set() : new Set(selectable.map((r) => r.id)))
-                    }
-                  />
-                </th>
-                <th>Replay</th>
-                <th>Status</th>
-                <th>Visibility</th>
-                <th className="right">Length</th>
-                <th className="right">Size</th>
-                <th className="right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => {
-                const ready = r.status === 'READY';
-                return (
-                  <tr key={r.id} className={selected.has(r.id) ? 'sel' : ''}>
-                    <td className="sl-rec-check">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${r.title}`}
-                        checked={selected.has(r.id)}
-                        disabled={r.status === 'RECORDING'}
-                        onChange={() => toggleSel(r.id)}
-                      />
-                    </td>
-                    <td>
-                      <Link href={ready ? `/vod/${r.id}` : '#'} className="sl-stream-cell">
-                        <span className="sl-stream-thumb sl-thumb" style={thumbStyle(r.streamId)}>
-                          <ThumbImage src={r.thumbnailUrl} />
-                          {ready && (
-                            <span className="sl-rec-dur">{formatDuration(r.durationSeconds)}</span>
-                          )}
-                        </span>
-                        <span className="sl-stream-text">
-                          <b>{r.title}</b>
-                          <small>
-                            {new Date(r.startedAt).toLocaleString(undefined, {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit'
-                            })}
-                            {r.category ? ` · ${r.category.name}` : ''}
-                          </small>
-                          {r.renditions.length > 0 && (
-                            <span className="sl-rec-q">
-                              {r.renditions.map((q) => (
-                                <span key={q}>{q}</span>
-                              ))}
-                            </span>
-                          )}
-                        </span>
-                      </Link>
-                    </td>
-                    <td>
-                      <span
-                        className={`sl-state ${
-                          r.status === 'RECORDING'
-                            ? 'sl-state-live'
-                            : r.status === 'FAILED'
-                              ? 'sl-state-bad'
-                              : 'sl-state-ok'
-                        }`}
-                      >
-                        {r.status === 'RECORDING'
-                          ? 'Recording'
-                          : r.status === 'FAILED'
-                            ? 'Failed'
-                            : 'Ready'}
-                      </span>
-                    </td>
-                    <td>
-                      {r.takedown ? (
+        <div className="sl-sec-card sl-table-card">
+          {shown.length === 0 ? (
+            <div className="sl-sec-empty">
+              <span className="sl-sec-empty-ic">
+                <Clapperboard size={18} />
+              </span>
+              <b>{q ? `No recordings match “${q}”` : 'Nothing here'}</b>
+              <span>{q ? 'Try another word, or clear the search.' : EMPTY[filter]}</span>
+              {filter === 'all' && !q && (
+                <Link href="/studio/streams" className="sl-btn sl-btn-sm sl-btn-primary">
+                  Go to streams
+                </Link>
+              )}
+            </div>
+          ) : (
+            <table className="sl-table sl-streams-table sl-rec-table">
+              <thead>
+                <tr>
+                  <th className="sl-rec-check">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all"
+                      checked={allSelected}
+                      onChange={() =>
+                        setSelected(allSelected ? new Set() : new Set(selectable.map((r) => r.id)))
+                      }
+                    />
+                  </th>
+                  <th>Replay</th>
+                  <th>Status</th>
+                  <th>Visibility</th>
+                  <th className="right">Length</th>
+                  <th className="right">Size</th>
+                  <th className="right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => {
+                  const ready = r.status === 'READY';
+                  return (
+                    <tr key={r.id} className={selected.has(r.id) ? 'sel' : ''}>
+                      <td className="sl-rec-check">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${r.title}`}
+                          checked={selected.has(r.id)}
+                          disabled={r.status === 'RECORDING'}
+                          onChange={() => toggleSel(r.id)}
+                        />
+                      </td>
+                      <td>
+                        <Link href={ready ? `/vod/${r.id}` : '#'} className="sl-stream-cell">
+                          <span className="sl-stream-thumb sl-thumb" style={thumbStyle(r.streamId)}>
+                            <ThumbImage src={r.thumbnailUrl} />
+                            {ready && (
+                              <span className="sl-rec-dur">
+                                {formatDuration(r.durationSeconds)}
+                              </span>
+                            )}
+                          </span>
+                          <span className="sl-stream-text">
+                            <b>{r.title}</b>
+                            <small>
+                              {new Date(r.startedAt).toLocaleString(undefined, {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit'
+                              })}
+                              {r.category ? ` · ${r.category.name}` : ''}
+                            </small>
+                            {r.renditions.length > 0 && (
+                              <span className="sl-rec-q">
+                                {r.renditions.map((q) => (
+                                  <span key={q}>{q}</span>
+                                ))}
+                              </span>
+                            )}
+                          </span>
+                        </Link>
+                      </td>
+                      <td>
                         <span
-                          className="sl-state sl-state-bad"
-                          title={`Removed by StreamLine: ${PLATFORM_REASON_LABELS[r.takedown.category ?? 'other']}${r.takedown.reason ? ` — “${r.takedown.reason}”` : ''}`}
+                          className={`sl-state ${
+                            r.status === 'RECORDING'
+                              ? 'sl-state-live'
+                              : r.status === 'FAILED'
+                                ? 'sl-state-bad'
+                                : 'sl-state-ok'
+                          }`}
                         >
-                          Removed by StreamLine
+                          {r.status === 'RECORDING'
+                            ? 'Recording'
+                            : r.status === 'FAILED'
+                              ? 'Failed'
+                              : 'Ready'}
                         </span>
-                      ) : ready ? (
-                        <label className="sl-vis-toggle">
-                          <input
-                            type="checkbox"
-                            className="sl-switch"
-                            checked={r.published}
-                            onChange={() => void setPublished(r, !r.published)}
-                            aria-label={`${r.published ? 'Hide' : 'Publish'} ${r.title}`}
-                          />
-                          <span>{r.published ? 'Public' : 'Hidden'}</span>
-                        </label>
-                      ) : (
-                        <span className="sl-muted">—</span>
-                      )}
-                    </td>
-                    <td className="right">{ready ? formatDuration(r.durationSeconds) : '—'}</td>
-                    <td className="right">{r.sizeBytes ? formatBytes(r.sizeBytes) : '—'}</td>
-                    <td className="right">
-                      <div
-                        className="sl-row"
-                        style={{ justifyContent: 'flex-end', gap: 6, flexWrap: 'nowrap' }}
-                      >
-                        {ready && (
-                          <Link href={`/vod/${r.id}`} className="sl-btn sl-btn-sm">
-                            Watch
-                          </Link>
+                      </td>
+                      <td>
+                        {r.takedown ? (
+                          <span
+                            className="sl-state sl-state-bad"
+                            title={`Removed by StreamLine: ${PLATFORM_REASON_LABELS[r.takedown.category ?? 'other']}${r.takedown.reason ? ` — “${r.takedown.reason}”` : ''}`}
+                          >
+                            Removed by StreamLine
+                          </span>
+                        ) : ready ? (
+                          <label className="sl-vis-toggle">
+                            <input
+                              type="checkbox"
+                              className="sl-switch"
+                              checked={r.published}
+                              onChange={() => void setPublished(r, !r.published)}
+                              aria-label={`${r.published ? 'Hide' : 'Publish'} ${r.title}`}
+                            />
+                            <span>{r.published ? 'Public' : 'Hidden'}</span>
+                          </label>
+                        ) : (
+                          <span className="sl-muted">—</span>
                         )}
-                        <Menu
-                          width={220}
-                          trigger={
-                            <button
-                              type="button"
-                              className="sl-icon-btn"
-                              aria-label={`More actions for ${r.title}`}
-                            >
-                              <MoreVertical size={17} />
-                            </button>
-                          }
+                      </td>
+                      <td className="right">{ready ? formatDuration(r.durationSeconds) : '—'}</td>
+                      <td className="right">{r.sizeBytes ? formatBytes(r.sizeBytes) : '—'}</td>
+                      <td className="right">
+                        <div
+                          className="sl-row"
+                          style={{ justifyContent: 'flex-end', gap: 6, flexWrap: 'nowrap' }}
                         >
                           {ready && (
-                            <MenuItem href={`/vod/${r.id}`} icon={<ExternalLink size={15} />}>
-                              Open replay page
-                            </MenuItem>
+                            <Link href={`/vod/${r.id}`} className="sl-btn sl-btn-sm">
+                              Watch
+                            </Link>
                           )}
-                          {ready && (
-                            <MenuItem onSelect={() => void copyLink(r)} icon={<Link2 size={15} />}>
-                              Copy link
-                            </MenuItem>
-                          )}
-                          <MenuItem
-                            href={`/studio/analytics/${r.streamId}`}
-                            icon={<ChartNoAxesColumn size={15} />}
-                          >
-                            Stream analytics
-                          </MenuItem>
-                          <MenuItem
-                            href={`/studio/streams/${r.streamId}/edit`}
-                            icon={<Pencil size={15} />}
-                          >
-                            Edit title &amp; thumbnail
-                          </MenuItem>
-                          {r.status !== 'RECORDING' && (
-                            <>
-                              <MenuSeparator />
-                              <MenuItem
-                                danger
-                                onSelect={() => void remove(r)}
-                                icon={<Trash2 size={15} />}
+                          <Menu
+                            width={220}
+                            trigger={
+                              <button
+                                type="button"
+                                className="sl-icon-btn"
+                                aria-label={`More actions for ${r.title}`}
                               >
-                                Delete
+                                <MoreVertical size={17} />
+                              </button>
+                            }
+                          >
+                            {ready && (
+                              <MenuItem href={`/vod/${r.id}`} icon={<ExternalLink size={15} />}>
+                                Open replay page
                               </MenuItem>
-                            </>
-                          )}
-                        </Menu>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+                            )}
+                            {ready && (
+                              <MenuItem
+                                onSelect={() => void copyLink(r)}
+                                icon={<Link2 size={15} />}
+                              >
+                                Copy link
+                              </MenuItem>
+                            )}
+                            <MenuItem
+                              href={`/studio/analytics/${r.streamId}`}
+                              icon={<ChartNoAxesColumn size={15} />}
+                            >
+                              Stream analytics
+                            </MenuItem>
+                            <MenuItem
+                              href={`/studio/streams/${r.streamId}/edit`}
+                              icon={<Pencil size={15} />}
+                            >
+                              Edit title &amp; thumbnail
+                            </MenuItem>
+                            {r.status !== 'RECORDING' && (
+                              <>
+                                <MenuSeparator />
+                                <MenuItem
+                                  danger
+                                  onSelect={() => void remove(r)}
+                                  icon={<Trash2 size={15} />}
+                                >
+                                  Delete
+                                </MenuItem>
+                              </>
+                            )}
+                          </Menu>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
       </section>
     </div>
   );

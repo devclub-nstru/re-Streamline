@@ -109,9 +109,13 @@ function Queue() {
 
   return (
     <div className="sl-content sl-adm">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Reports</h1>
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">
+            <Link href="/admin">Admin console</Link>
+          </div>
+
+          <h1 className="sl-ph-title">Reports</h1>
           <p>
             Triage what users flag. Highest risk first: self-harm and violence are prioritised, and
             several reports against one account raise its priority.

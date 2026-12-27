@@ -103,9 +103,13 @@ function Appeals() {
   });
   return (
     <div className="sl-content sl-adm">
-      <header className="sl-dash-head">
-        <div>
-          <h1>Appeals</h1>
+      <header className="sl-ph">
+        <div className="sl-ph-text">
+          <div className="sl-ph-crumb">
+            <Link href="/admin">Admin console</Link>
+          </div>
+
+          <h1 className="sl-ph-title">Appeals</h1>
           <p>
             Suspended users can ask for a review from the sign-in page, once per suspension. Decide
             within days, not weeks: the answer is emailed to them and recorded in the audit log.

@@ -42,14 +42,15 @@ export function actionEmail(o: {
   footer: string;
 }) {
   const text = `${o.heading}\n\n${o.body}\n\n${o.action}: ${o.url}\n\n${o.footer}`;
-  const html = `<!doctype html><html><body style="margin:0;background:#f4f4f9;font-family:Inter,Arial,sans-serif;color:#14141f">
-<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
-<table width="520" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:14px;border:1px solid #e9e9f1">
-<tr><td style="padding:28px 32px 8px;font-size:18px;font-weight:700">streamline</td></tr>
-<tr><td style="padding:8px 32px;font-size:20px;font-weight:600">${escape(o.heading)}</td></tr>
-<tr><td style="padding:8px 32px 20px;font-size:15px;line-height:1.6;color:#4b4b5c">${escape(o.body)}</td></tr>
-<tr><td style="padding:0 32px 24px"><a href="${escape(o.url)}" style="display:inline-block;background:#5b46f5;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600">${escape(o.action)}</a></td></tr>
-<tr><td style="padding:0 32px 28px;font-size:12.5px;color:#9a9aae">${escape(o.footer)}<br/>${escape(o.url)}</td></tr>
+  // Same look as the app: warm grey canvas, white card, ink button (design-system.css).
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f3f1;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1b1b1a">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:40px 12px">
+<table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;border:1px solid #e9e9e5">
+<tr><td style="padding:28px 32px 4px;font-size:17px;font-weight:600;letter-spacing:-0.02em">streamline</td></tr>
+<tr><td style="padding:18px 32px 0;font-size:26px;line-height:1.2;font-weight:400;letter-spacing:-0.02em">${escape(o.heading)}</td></tr>
+<tr><td style="padding:12px 32px 24px;font-size:15px;line-height:1.6;color:#3a3a38">${escape(o.body)}</td></tr>
+<tr><td style="padding:0 32px 28px"><a href="${escape(o.url)}" style="display:inline-block;background:#1b1b1a;color:#ffffff;text-decoration:none;padding:13px 22px;border-radius:10px;font-size:15px;font-weight:500">${escape(o.action)}</a></td></tr>
+<tr><td style="padding:16px 32px 26px;border-top:1px solid #e9e9e5;font-size:12.5px;line-height:1.55;color:#73736e">${escape(o.footer)}<br/><span style="color:#a3a39d;word-break:break-all">${escape(o.url)}</span></td></tr>
 </table></td></tr></table></body></html>`;
   return { text, html };
 }
