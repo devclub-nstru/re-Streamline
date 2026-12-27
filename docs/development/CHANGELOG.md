@@ -14,6 +14,22 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-27 — Fix: admin "System health" showed Realtime chat as Down in production
+
+- **Type:** Bug fix (deployment config)
+- **Status:** Implemented on branch `fix/prod-realtime-health`.
+- **Why:** On the production server, Admin → System health reported _Realtime chat: Down_ while chat worked. `apps/api/src/modules/admin/admin.service.ts` pings `${REALTIME_INTERNAL_URL || 'http://localhost:4002'}/health`. `docker-compose.prod.yml` never set `REALTIME_INTERNAL_URL` for `api`, so inside the API container it pinged itself on `localhost:4002`.
+- **Changes made in this task:** `docker-compose.prod.yml`: `api` now sets `REALTIME_INTERNAL_URL: http://realtime:4002`.
+- **Files changed:** `docker-compose.prod.yml`, `docs/development/CHANGELOG.md`.
+- **Architectural decisions:** none.
+- **Validation:**
+  - Run on the production VM, from inside the `api` container:
+    - `http://localhost:4002/health` → `ECONNREFUSED` (what the check used).
+    - `http://realtime:4002/health` → `{"status":"ok","service":"realtime",…}`.
+  - `docker compose -f docker-compose.prod.yml config` was run locally to check that the file parses.
+  - Not run: the deploy itself. It happens after merge (pull, then recreate `api`).
+- **Known limitations:** none.
+
 ### 2026-12-27 — UI completion: auth, watch and replay, Explore/Following/Notifications, admin, Studio leftovers, docs, 404, CSS cleanup
 
 - **Type:** UI (web), email template (api), cleanup
