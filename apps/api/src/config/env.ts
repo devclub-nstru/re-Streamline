@@ -19,6 +19,17 @@ export interface AppConfig {
   refreshToken: {
     expiresDays: number;
   };
+  /** Kael OpenID Connect provider used for sign-in (ADR-0016). */
+  kael: {
+    /** True when client id, secret and redirect URI are all set. */
+    enabled: boolean;
+    issuer: string;
+    clientId: string;
+    /** Server-only. Never expose to the browser. */
+    clientSecret: string;
+    /** Must exactly match a redirect URI registered on the Kael client (API callback). */
+    redirectUri: string;
+  };
   redisUrl: string;
   mail: {
     /** smtp://user:pass@host:port (Mailpit locally). Empty = log emails instead of sending. */
@@ -111,6 +122,10 @@ if (process.env.NODE_ENV === 'production' && !process.env.LIVEKIT_API_SECRET) {
   throw new Error('FATAL: LIVEKIT_API_SECRET must be set in production');
 }
 
+const kaelClientId = process.env.KAEL_CLIENT_ID || '';
+const kaelClientSecret = process.env.KAEL_CLIENT_SECRET || '';
+const kaelRedirectUri = process.env.KAEL_REDIRECT_URI || '';
+
 export const config: AppConfig = {
   port: Number(process.env.API_PORT || process.env.PORT || 4000),
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
@@ -122,6 +137,13 @@ export const config: AppConfig = {
   },
   refreshToken: {
     expiresDays: Number(process.env.REFRESH_TOKEN_EXPIRES_DAYS || 30)
+  },
+  kael: {
+    enabled: !!(kaelClientId && kaelClientSecret && kaelRedirectUri),
+    issuer: (process.env.KAEL_ISSUER || 'https://api.kael.devclubxnst.com').replace(/\/+$/, ''),
+    clientId: kaelClientId,
+    clientSecret: kaelClientSecret,
+    redirectUri: kaelRedirectUri
   },
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
   mail: {

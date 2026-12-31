@@ -19,7 +19,10 @@ model User {
   id                 String    @id @default(uuid())
   email              String    @unique
   username           String    @unique
-  passwordHash       String    @map("password_hash")
+  /// Null for accounts created through Kael sign-in (no local password).
+  passwordHash       String?   @map("password_hash")
+  /// Kael (OIDC) subject: immutable user id at the identity provider (ADR-0016).
+  kaelSub            String?   @unique @map("kael_sub")
   emailVerifiedAt    DateTime? @map("email_verified_at")
   displayName        String?   @map("display_name")
   bio                String?

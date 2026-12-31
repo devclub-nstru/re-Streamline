@@ -14,6 +14,75 @@ This file records every meaningful technical and architectural change made to St
 
 ## Change Entries
 
+### 2026-12-28 — Sign in with Kael (OpenID Connect) replaces the password form
+
+- **Type:** Feature / Security / Architecture (api, web, database, auth package, deployment config)
+- **Status:** Implemented on branch `feat/kael-auth` and opened as a pull request. A Kael client (`kael_Fzyen2O3…`) is registered with the redirect URI `http://localhost:4001/auth/kael/callback`. Production still needs `${PUBLIC_URL}/api/auth/kael/callback` added on that client, plus `KAEL_CLIENT_ID` and `KAEL_CLIENT_SECRET` in `.env.production`.
+- **Why:** the project moves from its own email/password sign-in to Kael (`https://kael.devclubxnst.com`, issuer `https://api.kael.devclubxnst.com`).
+- **Architectural decision:** [`docs/decisions/0016-kael-oidc-sign-in.md`](../decisions/0016-kael-oidc-sign-in.md). The API acts as the confidential OIDC client: PKCE S256, `state` and `nonce`, server-side code exchange, and ID-token verification against Kael's JWKS. After that it issues StreamLine's existing session (access JWT plus rotating refresh cookie), so realtime, media auth and the sessions list are unchanged.
+- **Changes made in this task:**
+  - **Database:** migration `20261228120000_kael_oidc`. `users.kael_sub` added (unique, nullable); `users.password_hash` made nullable.
+  - **`packages/auth`:** `createPkcePair`, `randomUrlToken`, `verifyOidcIdToken` (RS256, `typ: JWT`, issuer, audience, nonce, cached remote JWKS), and `sign/verifySuspensionTicket`. `verifyPassword` returns false for a null hash.
+  - **API:**
+    - New `modules/auth/kael.service.ts` and `kael.routes.ts`, mounted at `/auth`:
+      - `GET /auth/kael/login`
+      - `GET /auth/kael/callback`
+      - `GET /auth/kael/suspension`
+      - `POST /auth/kael/suspension/appeal`
+    - Account linking, in order: by `kael_sub`, then by verified email (links an existing password account), then create a new account. New accounts respect paused sign-ups and staff invites, get a unique username, have no password, are email-verified, and record terms acceptance.
+    - Suspended accounts get a 30-minute ticket cookie instead of a session, so the reason and appeal flow still works.
+    - Callback failures redirect to `/login?error=<code>`.
+    - `config.kael` reads `KAEL_ISSUER`, `KAEL_CLIENT_ID`, `KAEL_CLIENT_SECRET` and `KAEL_REDIRECT_URI`.
+    - `authService` gained `clearExpiredSuspension`, `suspensionForUser` and `appealSuspensionForUser`.
+    - OpenAPI documents the four routes.
+  - **Web:**
+    - `/login` and `/signup` now show one "Continue with Kael" button (new `components/auth/KaelSignIn.tsx`). Each page has a one-line note under the button. The age/Terms/Privacy text is a separate, smaller block below a divider. Callback errors are shown inline, and `next` is kept.
+    - `SuspendedNotice` now appeals with the ticket instead of email and password.
+    - `lib/api.ts` gained `kaelLoginUrl`, `kaelSuspension` and `kaelAppealSuspension`.
+    - `auth.css` makes the link-styled button readable.
+  - **Deployment/config:**
+    - `.env.example` and `.env.production.example` document the Kael variables.
+    - `docker-compose.prod.yml` requires `KAEL_CLIENT_ID` and `KAEL_CLIENT_SECRET`, and sets `KAEL_REDIRECT_URI=${PUBLIC_URL}/api/auth/kael/callback`.
+    - The local, gitignored `.env` got empty Kael entries, with redirect `http://localhost:4001/auth/kael/callback`.
+  - **Tests:** new `apps/api/tests/kael-auth.test.ts` runs against a local fake Kael (JWKS and token endpoint). It covers: account creation and cookies, a repeat sign-in by `sub`, linking by email, an unverified email, a bad state, `access_denied`, and the suspension ticket with an appeal. `jose` was added as an API devDependency.
+- **Files changed:**
+  - Database: `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261228120000_kael_oidc/migration.sql`
+  - Auth package: `packages/auth/src/index.ts`
+  - API:
+    - `apps/api/src/app.ts`, `apps/api/src/config/env.ts`, `apps/api/src/openapi.ts`
+    - `apps/api/src/modules/auth/{auth.service.ts,kael.service.ts,kael.routes.ts}`
+    - `apps/api/tests/kael-auth.test.ts`, `apps/api/package.json`
+  - Web:
+    - `apps/web/src/app/{login,signup}/page.tsx`
+    - `apps/web/src/components/auth/{KaelSignIn.tsx,SuspendedNotice.tsx}`
+    - `apps/web/src/lib/api.ts`, `apps/web/src/styles/auth.css`
+  - Config and lockfile: `.env.example`, `.env.production.example`, `docker-compose.prod.yml`, `pnpm-lock.yaml`
+  - Docs: `docs/decisions/0016-kael-oidc-sign-in.md`, `docs/development/CHANGELOG.md`
+- **Validation:**
+  - Typecheck:
+    - `apps/api`: `pnpm typecheck` passed.
+    - `apps/web`: `tsc --noEmit` reports no errors in `src/`. It does still report errors in stale generated `.next/types` files for pages that moved before this task.
+  - ESLint on the changed API, web and auth-package files: clean.
+  - Tests:
+    - `apps/api`: `pnpm test`, the full suite with the new file, gave **218/218 pass**.
+    - `packages/auth`: `pnpm test` gave 13/13 pass.
+  - Dev database: `prisma migrate deploy` applied the migration.
+  - Manual check: the web app ran on :3317 and the API on :4001, with no Kael client set.
+    - `/login` and `/signup` render the Kael button.
+    - The button goes to `/auth/kael/login`, which redirects back to `/login?error=kael_unavailable`.
+    - The page shows "Kael sign-in isn't configured on this server yet." and removes `error` from the URL.
+  - Checks against the real Kael with the registered client:
+    - `/auth/kael/login` → Kael's `/oidc/authorize` → redirected to Kael's `/login`. Client ID and redirect URI were accepted; an unknown client would render Kael's error page.
+    - A bogus code sent to `/oidc/token` returned `invalid_grant`, not `invalid_client`, which confirms the secret.
+    - The owner then completed a real sign-in on `http://localhost:3000` (web) and `:4001` (API) and reported that it works.
+  - **Not run:** the production deploy.
+- **Known limitations / follow-ups:**
+  - Kael-only accounts have no password. Settings → change email, delete account and change password still ask for one, so they cannot be used by these accounts yet.
+  - Signing out does not end the Kael session. There is no RP-initiated logout and no back-channel logout webhook yet.
+  - The password endpoints (`/auth/login`, `/auth/signup`, forgot/reset password) still work at the API level. Tests and CLIs use them; the UI no longer links to them.
+  - The leftover signup channel-preview CSS in `auth.css` is now unused.
+  - The untracked `docker-compose.lan.yml` (LAN mode work in progress) does not pass the Kael variables yet.
+
 ### 2026-12-27 — Fix: admin "System health" showed Realtime chat as Down in production
 
 - **Type:** Bug fix (deployment config)

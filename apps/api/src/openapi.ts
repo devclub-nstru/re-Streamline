@@ -424,6 +424,38 @@ const paths: Record<string, Record<string, Op>> = {
       }
     })
   },
+  '/auth/kael/login': {
+    get: op({
+      summary: 'Start Kael sign-in (redirects to Kael with PKCE S256, state and nonce)',
+      tags: ['Auth'],
+      responses: { '302': { description: 'Redirect to the Kael authorize endpoint' } }
+    })
+  },
+  '/auth/kael/callback': {
+    get: op({
+      summary:
+        'Kael redirect target: exchanges the code, links or creates the account, sets session cookies',
+      tags: ['Auth'],
+      responses: {
+        '302': { description: 'Redirect to the web app (or /login?error=<code> on failure)' }
+      }
+    })
+  },
+  '/auth/kael/suspension': {
+    get: op({
+      summary: 'Suspension details after a Kael sign-in of a suspended account (ticket cookie)',
+      tags: ['Auth'],
+      responses: { '200': ok({ type: 'object' }), ...unauthorized }
+    })
+  },
+  '/auth/kael/suspension/appeal': {
+    post: op({
+      summary: 'Request a review of the suspension (ticket cookie)',
+      tags: ['Auth'],
+      requestBody: json(obj({ message: str({ minLength: 20, maxLength: 2000 }) })),
+      responses: { '200': ok({ type: 'object' }), ...unauthorized }
+    })
+  },
   '/auth/refresh': {
     post: op({
       summary: 'Rotate the refresh token and issue a new access token',

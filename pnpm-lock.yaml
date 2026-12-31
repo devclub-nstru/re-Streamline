@@ -96,6 +96,9 @@ importers:
       '@types/supertest':
         specifier: ^7.2.1
         version: 7.2.1
+      jose:
+        specifier: ^5.9.6
+        version: 5.10.0
       pino-pretty:
         specifier: ^13.2.0
         version: 13.2.0
