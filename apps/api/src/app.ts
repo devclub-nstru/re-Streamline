@@ -5,6 +5,7 @@ import type { HealthResponse } from '@streamline/types';
 import { config } from './config/env.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createKaelRouter } from './modules/auth/kael.routes.js';
 import { createMediaAuthRouter } from './modules/media/media.auth.js';
 import {
   createCategoriesRouter,
@@ -101,6 +102,8 @@ export function createApp(): express.Application {
 
   // Mount Routers
   app.use('/platform', createPlatformRouter());
+  // Kael OIDC sign-in: the sign-in method used by the web app (ADR-0016).
+  app.use('/auth', createKaelRouter());
   app.use('/auth', createAuthRouter());
   app.use('/auth', createAccountAuthRouter());
   app.use('/account', createAccountRouter());

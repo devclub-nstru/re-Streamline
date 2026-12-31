@@ -53,6 +53,11 @@ services:
       # Admin "System health" pings realtime here; the code's localhost default only works in dev.
       REALTIME_INTERNAL_URL: http://realtime:4002
       API_PUBLIC_PATH: /api
+      # Kael sign-in (ADR-0016). The callback must be registered on the Kael client.
+      KAEL_ISSUER: ${KAEL_ISSUER:-https://api.kael.devclubxnst.com}
+      KAEL_CLIENT_ID: ${KAEL_CLIENT_ID:?set KAEL_CLIENT_ID}
+      KAEL_CLIENT_SECRET: ${KAEL_CLIENT_SECRET:?set KAEL_CLIENT_SECRET}
+      KAEL_REDIRECT_URI: ${PUBLIC_URL}/api/auth/kael/callback
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-StreamLine <no-reply@example.com>}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}

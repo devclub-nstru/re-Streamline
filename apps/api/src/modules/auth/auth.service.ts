@@ -125,8 +125,14 @@ export class AuthService {
         await this.suspensionDetails(user)
       );
     }
+    await this.clearExpiredSuspension(user);
+
+    return this.createSession(user, meta);
+  }
+
+  /** A temporary suspension that has run out: clear it on the next sign-in. */
+  async clearExpiredSuspension(user: { id: string; suspendedAt: Date | null }): Promise<void> {
     if (user.suspendedAt) {
-      // A temporary suspension that has run out: clear it on the next sign-in.
       await prisma.user.update({
         where: { id: user.id },
         data: {
@@ -138,12 +144,10 @@ export class AuthService {
         }
       });
     }
-
-    return this.createSession(user, meta);
   }
 
-  /** Statement of reasons for a suspended account (only after the password is verified). */
-  private async suspensionDetails(user: {
+  /** Statement of reasons for a suspended account (only after the user is authenticated). */
+  async suspensionDetails(user: {
     id: string;
     suspendedAt: Date | null;
     suspendedUntil: Date | null;
@@ -193,7 +197,31 @@ export class AuthService {
     password: string,
     message: string
   ): Promise<SuspensionInfo> {
-    const user = await this.suspendedUser(email, password);
+    return this.fileAppeal(await this.suspendedUser(email, password), message);
+  }
+
+  /** Suspended account by id (Kael sign-in proved who they are via a suspension ticket). */
+  private async suspendedUserById(userId: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new AuthenticationError('USER_NOT_FOUND', 'Account not found', 404);
+    if (!isSuspended(user)) {
+      throw new AuthenticationError('NOT_SUSPENDED', 'This account is not suspended', 400);
+    }
+    return user;
+  }
+
+  async suspensionForUser(userId: string): Promise<SuspensionInfo> {
+    return this.suspensionDetails(await this.suspendedUserById(userId));
+  }
+
+  async appealSuspensionForUser(userId: string, message: string): Promise<SuspensionInfo> {
+    return this.fileAppeal(await this.suspendedUserById(userId), message);
+  }
+
+  private async fileAppeal(
+    user: Awaited<ReturnType<AuthService['suspendedUserById']>>,
+    message: string
+  ): Promise<SuspensionInfo> {
     const pending = await prisma.accountAppeal.findFirst({
       where: { userId: user.id, status: 'PENDING' }
     });

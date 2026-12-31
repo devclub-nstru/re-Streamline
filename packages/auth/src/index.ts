@@ -1,5 +1,5 @@
 import * as argon2 from 'argon2';
-import { SignJWT, jwtVerify, type JWTPayload } from 'jose';
+import { SignJWT, createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import crypto from 'node:crypto';
 
 /**
@@ -17,7 +17,9 @@ export async function hashPassword(password: string): Promise<string> {
 /**
  * Verify a plain text password against an Argon2id hash
  */
-export async function verifyPassword(hash: string, plain: string): Promise<boolean> {
+export async function verifyPassword(hash: string | null, plain: string): Promise<boolean> {
+  // Accounts created through Kael sign-in have no local password.
+  if (!hash) return false;
   try {
     return await argon2.verify(hash, plain);
   } catch {
@@ -163,4 +165,95 @@ export async function verifyPublishToken(
     throw new Error('Invalid publish token');
   }
   return payload as PublishTokenPayload;
+}
+
+// ---------------------------------------------------------------------------
+// Kael (OpenID Connect) sign-in helpers (ADR-0016)
+// ---------------------------------------------------------------------------
+
+/** Random URL-safe value for OIDC `state` / `nonce`. */
+export function randomUrlToken(bytes = 16): string {
+  return crypto.randomBytes(bytes).toString('base64url');
+}
+
+/** PKCE S256 pair: keep `verifier` server-side, send `challenge` to /oidc/authorize. */
+export function createPkcePair(): { verifier: string; challenge: string } {
+  const verifier = crypto.randomBytes(32).toString('base64url');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  return { verifier, challenge };
+}
+
+export interface OidcIdTokenClaims extends JWTPayload {
+  sub: string;
+  sid?: string;
+  nonce?: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+  picture?: string;
+}
+
+const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+
+/**
+ * Verify an OIDC ID token (RS256, typ "JWT") against the issuer's JWKS and check the nonce.
+ */
+export async function verifyOidcIdToken(
+  idToken: string,
+  options: { issuer: string; clientId: string; nonce: string; jwksUri?: string }
+): Promise<OidcIdTokenClaims> {
+  const jwksUri = options.jwksUri ?? `${options.issuer.replace(/\/+$/, '')}/.well-known/jwks.json`;
+  let jwks = jwksCache.get(jwksUri);
+  if (!jwks) {
+    jwks = createRemoteJWKSet(new URL(jwksUri));
+    jwksCache.set(jwksUri, jwks);
+  }
+  const { payload } = await jwtVerify(idToken, jwks, {
+    algorithms: ['RS256'],
+    issuer: options.issuer,
+    audience: options.clientId,
+    typ: 'JWT'
+  });
+  if (!payload.sub) throw new Error('ID token subject missing');
+  if (!options.nonce || payload.nonce !== options.nonce) throw new Error('ID token nonce mismatch');
+  return payload as OidcIdTokenClaims;
+}
+
+export interface SuspensionTicketPayload extends JWTPayload {
+  sub: string;
+  tokenPurpose: 'suspension';
+}
+
+/**
+ * Short-lived ticket issued when a suspended account signs in through Kael. It lets that
+ * user read the suspension reason and file an appeal without a local password.
+ */
+export async function signSuspensionTicket(
+  userId: string,
+  options: SignTokenOptions
+): Promise<string> {
+  return new SignJWT({ tokenPurpose: 'suspension' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setSubject(userId)
+    .setIssuedAt()
+    .setJti(crypto.randomUUID())
+    .setIssuer(options.issuer || 'streamline')
+    .setAudience(options.audience || 'streamline-suspension')
+    .setExpirationTime(options.expiresIn || '30m')
+    .sign(new TextEncoder().encode(options.secret));
+}
+
+export async function verifySuspensionTicket(
+  token: string,
+  options: VerifyTokenOptions
+): Promise<SuspensionTicketPayload> {
+  const { payload } = await jwtVerify(token, new TextEncoder().encode(options.secret), {
+    algorithms: ['HS256'],
+    issuer: options.issuer || 'streamline',
+    audience: options.audience || 'streamline-suspension'
+  });
+  if (payload.tokenPurpose !== 'suspension' || !payload.sub) {
+    throw new Error('Invalid suspension ticket');
+  }
+  return payload as SuspensionTicketPayload;
 }

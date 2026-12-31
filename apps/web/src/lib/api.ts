@@ -117,6 +117,7 @@ async function request<T>(
   // Handle 401 Unauthorized with token refresh if not already an auth route
   const isAuthRoute =
     endpoint.startsWith('/auth/login') ||
+    endpoint.startsWith('/auth/kael/') ||
     endpoint.startsWith('/auth/signup') ||
     endpoint.startsWith('/auth/refresh') ||
     endpoint.startsWith('/auth/logout');
@@ -207,6 +208,19 @@ export const api = {
     request<T>(endpoint, { ...options, method: 'DELETE' }),
 
   auth: {
+    /** Full-page URL that starts Kael sign-in (the API handles the OIDC flow). */
+    kaelLoginUrl: (next?: string | null): string =>
+      `${API_URL}/auth/kael/login${next ? `?next=${encodeURIComponent(next)}` : ''}`,
+    /** Suspension details after a Kael sign-in of a suspended account (ticket cookie). */
+    kaelSuspension: async () =>
+      (await api.get<{ success: true; data: SuspensionInfo }>('/auth/kael/suspension')).data,
+    kaelAppealSuspension: async (message: string) =>
+      (
+        await api.post<{ success: true; data: SuspensionInfo }>('/auth/kael/suspension/appeal', {
+          message
+        })
+      ).data,
+
     signup: async (data: SignupInput): Promise<AuthResponse> => {
       const res = await api.post<{ success: true; data: AuthResponse }>('/auth/signup', data);
       return res.data;

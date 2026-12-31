@@ -7,17 +7,14 @@ import { api, ApiError } from '@/lib/api';
 
 /**
  * Shown on the sign-in page when the account is suspended: the reason (statement of reasons),
- * how long it lasts, and a one-time request for review.
+ * how long it lasts, and a one-time request for review. The Kael sign-in left a short-lived
+ * suspension ticket cookie that authorises the appeal.
  */
 export function SuspendedNotice({
   info: initial,
-  email,
-  password,
   onBack
 }: {
   info: SuspensionInfo;
-  email: string;
-  password: string;
   onBack: () => void;
 }) {
   const [info, setInfo] = useState(initial);
@@ -31,7 +28,7 @@ export function SuspendedNotice({
     setBusy(true);
     setError(null);
     try {
-      setInfo(await api.auth.appealSuspension(email, password, message.trim()));
+      setInfo(await api.auth.kaelAppealSuspension(message.trim()));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not send your request.');
     } finally {
